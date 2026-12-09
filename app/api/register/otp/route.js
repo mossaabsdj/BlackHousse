@@ -1,8 +1,7 @@
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import sendEmail from "@/lib/sendEmail";
 
-const prisma = new PrismaClient();
 
 function generateOTP() {
   return Math.floor(100000 + Math.random() * 900000).toString(); // 6 digits

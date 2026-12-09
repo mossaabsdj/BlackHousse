@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Loader2, Store, Truck, Ban, XCircle } from "lucide-react";
+import { AlertTriangle, Loader2, Store, Truck } from "lucide-react";
 import Overlay from "./Overlay";
 import { inputClass, primaryBtn } from "./UI";
 import {
@@ -9,16 +9,12 @@ import {
   write,
   buildOrderPayload,
   formatPrice,
-  fmt,
   isValidPhone,
-  makeKey,
   normalizePhone,
 } from "./Logic";
-import { cancelCustomerOrder } from "./api";
-import { useRealtimeOrder } from "@/lib/Firebase";
-import CustomerNotificationButton from "./CustomerNotificationButton";
+import { linkPushToOrder } from "@/lib/Firebase";
 import { useI18n } from "@/lib/i18n/I18nContext";
-import { getLocalizedOrderStatus } from "./Trackmodal";
+import { createAttemptStore } from "./checkoutAttempt";
 
 const FIELD_IDS = { name: "co-name", phone: "co-phone", fulfillment: "co-fulfillment", municipality: "co-municipality", address: "co-address" };
 
@@ -61,7 +57,6 @@ export default function CheckoutModal({
   municipalities,
   municipalitiesLoading,
   initialCustomer,
-  canTrackAfter,
   onClose,
   onBackToCart,
   onSubmitOrder,
@@ -69,7 +64,7 @@ export default function CheckoutModal({
   onPlaced,
   onTrack,
 }) {
-  const { content, locale } = useI18n();
+  const { locale } = useI18n();
   const c = t.checkout;
   // Restore saved checkout information from localStorage
   const [name, setName] = useState(() => {
@@ -173,14 +168,13 @@ export default function CheckoutModal({
   const [serverError, setServerError] = useState("");
   const [rateLimitSeconds, setRateLimitSeconds] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [placed, setPlaced] = useState(null); // { order, snapshot, name }
-  const [cancelling, setCancelling] = useState(false);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const [cancelError, setCancelError] = useState("");
-  const cancelInFlight = useRef(false);
-  const submittingRef = useRef(false); // hard guard against double submit
-  const idem = useRef({ hash: null, key: null }); // same payload => same Idempotency-Key (safe retries)
-  const { liveOrder } = useRealtimeOrder(placed?.order?.reference);
+  // Synchronous guard: blocks a second submit (double click, Enter key...) before
+  // React has even re-rendered the disabled button.
+  const submittingRef = useRef(false);
+  // One Idempotency-Key per checkout attempt, kept in sessionStorage so it also
+  // survives closing/reopening this modal or reloading the page.
+  const attemptsRef = useRef(null);
+  if (attemptsRef.current === null) attemptsRef.current = createAttemptStore();
 
   const isDelivery = fulfillment === "delivery";
   const hasList = municipalities.length > 0;
@@ -301,31 +295,19 @@ export default function CheckoutModal({
         notes: notes.trim(),
         expectedSubtotal: totals.subtotal,
       });
+      // Key from the order content only (not the push token), so a retry of the
+      // same order always reuses it and the server returns the existing order.
+      const idempotencyKey = attemptsRef.current.keyFor(payload);
       if (fcmToken) {
         payload.fcmToken = fcmToken;
       }
-      const hash = JSON.stringify(payload);
-      if (idem.current.hash !== hash) idem.current = { hash, key: makeKey() };
-      const order = await onSubmitOrder({ ...payload, clientRequestId: idem.current.key }, idem.current.key);
+      const order = await onSubmitOrder({ ...payload, clientRequestId: idempotencyKey }, idempotencyKey);
+      attemptsRef.current.clear(); // the next order is a new attempt
 
-      // Ensure token is linked to this reference in background
-      if (typeof window !== "undefined") {
-        const savedToken = fcmToken || localStorage.getItem("bh_fcm_token");
-        if (savedToken && order?.reference) {
-          fetch("/api/notifications/subscribe", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              token: savedToken,
-              role: "CLIENT",
-              orderReference: order.reference,
-              customerPhone: normalizePhone(phone),
-            }),
-          }).catch(() => {});
-        }
+      // Link this device's push token to the new order (verified server-side)
+      if (order?.reference) {
+        linkPushToOrder({ orderReference: order.reference, customerPhone: normalizePhone(phone) }).catch(() => {});
       }
-
-      idem.current = { hash: null, key: null };
 
       // Clear temporary order notes after successful placement, but keep persistent customer details
       setNotes("");
@@ -350,12 +332,10 @@ export default function CheckoutModal({
       };
       write(STORAGE.customer, finalCustomer);
 
-      setPlaced({
-        order,
-        name: name.trim(),
-        snapshot: { items: summaryItems, subtotal: totals.subtotal, deliveryFee, total },
-      });
       onPlaced(order, finalCustomer);
+      // Go straight to the order tracking view (live status, cancel, notifications)
+      onTrack(order, normalizePhone(phone));
+      return; // this modal is closing: keep the button disabled until it unmounts
     } catch (err) {
       // The cart is intentionally kept: it is only cleared after a successful order.
       if (err?.fields) {
@@ -364,6 +344,8 @@ export default function CheckoutModal({
         setErrors(fe);
       }
       if (err?.code === "PRODUCT_UNAVAILABLE" || err?.code === "PRICE_CHANGED") onCatalogStale();
+      // Same key already used for a different order content: start a new attempt
+      if (err?.code === "IDEMPOTENCY_KEY_REUSED") attemptsRef.current.clear();
       if (err?.status === 429 || err?.code === "RATE_LIMITED") {
         const retrySec = Number(err?.retryAfter) > 0 ? Number(err.retryAfter) : 60;
         setRateLimitSeconds(retrySec);
@@ -372,189 +354,13 @@ export default function CheckoutModal({
         setRateLimitSeconds(0);
         setServerError(describeError(err));
       }
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
     }
+    // Only reached on failure: re-enable the button so the customer can retry
+    // (a retry of the same order reuses the same Idempotency-Key).
+    submittingRef.current = false;
+    setSubmitting(false);
   };
 
-  /* ------------------------------ success ------------------------------ */
-  if (placed) {
-    const { order, snapshot } = placed;
-    const items = order.items.length ? order.items : snapshot.items;
-    const rawStatus = liveOrder?.status ?? order.status;
-    const orderFulfillment = order.fulfillment ?? fulfillment;
-    const statusText =
-      getLocalizedOrderStatus(rawStatus, orderFulfillment, content) ||
-      (liveOrder?.statusLabel ?? order.statusLabel ?? rawStatus);
-    const isCancelled =
-      String(rawStatus ?? "").toUpperCase() === "CANCELLED" ||
-      String(statusText ?? "").toUpperCase().includes("ANNUL");
-    // Order can be cancelled when PENDING (en attente de confirmation) or CONFIRMED (en attente de préparation)
-    const isCancellable = ["PENDING", "CONFIRMED"].includes(String(rawStatus ?? "").toUpperCase());
-    const s = c.success;
-    const trackText = content?.OrderingPage?.track || t?.track || {};
-
-    const handleCancel = async () => {
-      if (cancelInFlight.current || cancelling || !isCancellable) return;
-      cancelInFlight.current = true;
-      setCancelling(true);
-      setCancelError("");
-      try {
-        await cancelCustomerOrder({
-          reference: order.reference,
-          phone: normalizePhone(phone),
-        });
-        setConfirmingCancel(false);
-      } catch (err) {
-        setCancelError(
-          err?.code === "ORDER_NOT_CANCELLABLE" || err?.status === 422 || err?.status === 409
-            ? (trackText.cancelDisabled || (locale === "ar" ? "بدأ تحضير طلبك بالفعل ولا يمكن إلغاؤه الآن." : "La préparation de la commande a déjà commencé. Annulation impossible."))
-            : (err?.message || trackText.errors?.generic || "Erreur lors de l'annulation.")
-        );
-      } finally {
-        cancelInFlight.current = false;
-        setCancelling(false);
-      }
-    };
-
-    return (
-      <Overlay
-        title={isCancelled ? (locale === "ar" ? "طلب ملغى" : "Commande annulée") : s.title}
-        closeLabel={s.close}
-        onClose={onClose}
-        footer={
-          <div className="flex flex-col sm:flex-row gap-3">
-            {canTrackAfter && (
-              <button type="button" onClick={() => onTrack(order, normalizePhone(phone))} className={`flex-1 ${primaryBtn}`}>
-                {s.track}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-8 py-3 bg-white border border-gray-300 rounded-full font-bold text-gray-600 hover:border-orange-400 hover:text-orange-600 transition"
-            >
-              {s.close}
-            </button>
-          </div>
-        }
-      >
-        <div className="space-y-5" role="status">
-          <div className="text-center space-y-2">
-            <div className={`mx-auto w-14 h-14 rounded-full text-white flex items-center justify-center ${isCancelled ? "bg-red-500 shadow-lg shadow-red-500/20" : "bg-orange-500 shadow-lg shadow-orange-500/20"}`}>
-              {isCancelled ? <XCircle className="w-7 h-7" /> : <Check className="w-7 h-7" />}
-            </div>
-            <p className="text-gray-600 text-sm">
-              {isCancelled
-                ? (trackText.cancelSuccess || (locale === "ar" ? "تم إلغاء طلبك بنجاح." : "Votre commande a été annulée avec succès."))
-                : fmt(s.message, { name: placed.name })}
-            </p>
-          </div>
-
-          <dl className="rounded-2xl border border-gray-200 bg-gray-50 p-4 space-y-2 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-gray-600">{s.reference}</dt>
-              <dd className="font-mono font-bold text-gray-900">{order.reference}</dd>
-            </div>
-            {statusText && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-gray-600">{s.status}</dt>
-                <dd className={`font-bold ${isCancelled ? "text-red-600 font-black" : "text-orange-600"}`}>{statusText}</dd>
-              </div>
-            )}
-            <div className="flex justify-between gap-3">
-              <dt className="text-gray-600">{s.fulfillment}</dt>
-              <dd className="font-semibold text-gray-900">{(order.fulfillment ?? fulfillment) === "delivery" ? c.delivery : c.pickup}</dd>
-            </div>
-          </dl>
-<div className="flex flex-row justify-between"> <CustomerNotificationButton
-            orderReference={order.reference}
-            customerPhone={normalizePhone(phone)}
-          />
-
-          {/* Cancellation button: enabled only when order is PENDING (en attente de préparation) */}
-          {!isCancelled && (
-            <div className="space-y-2 pt-1">
-              {cancelError && (
-                <p role="alert" className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5">
-                  {cancelError}
-                </p>
-              )}
-
-              {confirmingCancel ? (
-                <div className="rounded-2xl border border-red-200 bg-red-50/70 p-3.5 space-y-2.5 animate-in fade-in duration-200">
-                  <p className="text-xs font-bold text-red-900">
-                    {trackText.cancelConfirm || (locale === "ar" ? "هل أنت متأكد من رغبتك في إلغاء طلبك؟" : "Êtes-vous sûr de vouloir annuler votre commande ?")}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={cancelling}
-                      onClick={handleCancel}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold shadow-sm transition disabled:opacity-50"
-                    >
-                      {cancelling && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      {cancelling
-                        ? (trackText.cancelling || (locale === "ar" ? "جاري الإلغاء..." : "Annulation en cours..."))
-                        : (locale === "ar" ? "نعم، إلغاء الطلب" : "Oui, annuler la commande")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={cancelling}
-                      onClick={() => {
-                        setConfirmingCancel(false);
-                        setCancelError("");
-                      }}
-                      className="py-2 px-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold transition disabled:opacity-50"
-                    >
-                      {locale === "ar" ? "تراجع" : "Retour"}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <button
-                    type="button"
-                    disabled={!isCancellable || cancelling}
-                    onClick={() => setConfirmingCancel(true)}
-                    title={
-                      !isCancellable
-                        ? (trackText.cancelDisabled || (locale === "ar" ? "بدأ تحضير طلبك بالفعل ولا يمكن إلغاؤه الآن." : "La préparation de la commande a déjà commencé. Annulation impossible."))
-                        : undefined
-                    }
-                    className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl text-xs font-extrabold transition ${
-                      isCancellable
-                        ? "border border-red-200 bg-white text-red-600 hover:bg-red-50 hover:border-red-400 active:scale-[0.99] shadow-2xs"
-                        : "border border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
-                    }`}
-                  >
-                    <Ban className="w-3.5 h-3.5" />
-                    {trackText.cancelOrder || (locale === "ar" ? "إلغاء طلبي" : "Annuler ma commande")}
-                  </button>
-                  {!isCancellable && (
-                    <p className="text-[11px] text-gray-500 text-center px-1">
-                      {trackText.cancelDisabled || (locale === "ar" ? "بدأ تحضير طلبك بالفعل ولا يمكن إلغاؤه الآن." : "La préparation de la commande a déjà commencé. Annulation impossible.")}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}</div>
-         
-
-          <ItemList items={items} currency={t.currency} />
-
-          <div className="flex justify-between text-lg font-extrabold text-gray-900 border-t border-gray-100 pt-3">
-            <span>{s.total}</span>
-            <span>{formatPrice(order.total ?? snapshot.total, t.currency)}</span>
-          </div>
-        </div>
-      </Overlay>
-    );
-  }
-
-  /* ------------------------------- form -------------------------------- */
   const aria = (key) => ({
     "aria-invalid": errors[key] ? true : undefined,
     "aria-describedby": errors[key] ? `${FIELD_IDS[key]}-error` : undefined,
@@ -564,7 +370,10 @@ export default function CheckoutModal({
     <Overlay
       title={c.title}
       closeLabel={c.close}
-      onClose={onClose}
+      onClose={() => {
+        // Closing mid-request used to allow re-opening checkout and sending the order again
+        if (!submittingRef.current) onClose();
+      }}
       footer={
         <div className="flex flex-col sm:flex-row gap-3">
           <button

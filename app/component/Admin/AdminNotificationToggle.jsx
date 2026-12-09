@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { usePushNotifications } from "@/lib/Firebase";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { pushErrorMessage } from "@/app/component/pushErrorMessage";
 
 export default function AdminNotificationToggle({ compact = false }) {
   const { t, isRTL } = useI18n();
@@ -44,7 +45,7 @@ export default function AdminNotificationToggle({ compact = false }) {
     if (res?.success) {
       setStatusMsg(t("Admin.notifications.enabledSuccess", {}, "Notifications activées ! Vous recevrez un push à chaque nouvelle commande."));
     } else {
-      setStatusError(res?.error || t("Admin.notifications.enableError", {}, "Impossible d'activer les notifications."));
+      setStatusError(pushErrorMessage(t, res?.error) || t("Admin.notifications.enableError", {}, "Impossible d'activer les notifications."));
     }
   };
 
@@ -55,7 +56,7 @@ export default function AdminNotificationToggle({ compact = false }) {
     if (res?.success) {
       setStatusMsg(t("Admin.notifications.disabledSuccess", {}, "Notifications push désactivées."));
     } else {
-      setStatusError(res?.error || t("Admin.notifications.disableError", {}, "Erreur lors de la désactivation."));
+      setStatusError(t("Admin.notifications.disableError", {}, "Erreur lors de la désactivation."));
     }
   };
 
@@ -70,9 +71,8 @@ export default function AdminNotificationToggle({ compact = false }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
       });
-      const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.message || t("Admin.notifications.testSentError", {}, "Échec de l'envoi de la notification de test."));
+        throw new Error(t("Admin.notifications.testSentError", {}, "Échec de l'envoi de la notification de test."));
       }
       setStatusMsg(t("Admin.notifications.testSentSuccess", {}, "Notification de test envoyée avec succès !"));
     } catch (err) {
@@ -174,7 +174,7 @@ export default function AdminNotificationToggle({ compact = false }) {
             {(statusError || error) && (
               <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-red-500 flex-none" />
-                <span>{statusError || error}</span>
+                <span>{statusError || pushErrorMessage(t, error)}</span>
               </div>
             )}
 
@@ -197,10 +197,10 @@ export default function AdminNotificationToggle({ compact = false }) {
                 <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 space-y-1">
                   <p className="font-bold flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Permission bloquée
+                    {t("Admin.notifications.blockedTitle", {}, "Permission blocked")}
                   </p>
                   <p>
-                    Veuillez autoriser les notifications dans les paramètres de votre navigateur pour ce site.
+                    {t("Admin.notifications.blockedHelp", {}, "Allow notifications for this site in your browser settings.")}
                   </p>
                 </div>
               )}

@@ -1,221 +1,175 @@
 /**
- * Firebase Cloud Messaging & PWA Service Worker for BlackHousse
- * Handles caching, offline support, and background push notifications.
+ * Firebase Cloud Messaging & PWA Service Worker for BlackHousse.
+ * Handles caching/offline (via /sw.js) and background push notifications.
+ *
+ * - Firebase web config comes from env vars through /sw-firebase-config.js
+ *   (no hardcoded project keys here).
+ * - The server sends DATA-ONLY messages with every language inside
+ *   (title_fr/body_fr, title_en/body_en, title_ar/body_ar); this worker shows
+ *   exactly ONE notification, in the device's chosen language.
  */
 
 /* eslint-disable no-undef */
-// Import core PWA caching and offline handler
 try {
   importScripts("/sw.js");
 } catch (err) {
   console.warn("[firebase-messaging-sw] /sw.js could not be loaded:", err);
 }
 
-// Import Firebase compat libraries
-importScripts("https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js");
-importScripts("https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js");
+// Keep in sync with the `firebase` npm package version used by the pages.
+const FIREBASE_VERSION = "13.0.0";
 
-// Initialize Firebase in the service worker
-const firebaseConfig = {
-  apiKey: "AIzaSyCPiSa-BPlqjwqIJkofsiArpKajMI4JRUE",
-  authDomain: "blackhousse-902ef.firebaseapp.com",
-  projectId: "blackhousse-902ef",
-  storageBucket: "blackhousse-902ef.firebasestorage.app",
-  messagingSenderId: "853556578602",
-  appId: "1:853556578602:web:c6f93bf1069f514abff653",
-  measurementId: "G-QFGHCV0KQ3",
+importScripts(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app-compat.js`);
+importScripts(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-messaging-compat.js`);
+
+try {
+  importScripts("/sw-firebase-config.js");
+} catch (err) {
+  console.warn("[firebase-messaging-sw] Firebase config could not be loaded:", err);
+}
+
+const PUSH_LOCALES = ["fr", "en", "ar"];
+const DEFAULT_LOCALE = "fr";
+const FALLBACK_TEXT = {
+  fr: { title: "BlackHousse", body: "Nouvelle mise à jour de commande." },
+  en: { title: "BlackHousse", body: "New order update." },
+  ar: { title: "BlackHousse", body: "تحديث جديد بخصوص طلبك." },
 };
+const DEFAULT_ICON = "/icons/icon-192x192.png";
+const DEFAULT_BADGE = "/icons/icon-72x72.png";
 
-firebase.initializeApp(firebaseConfig);
+/* ------------------------- duplicate protection ------------------------- */
 
-const messaging = firebase.messaging();
-
-// Bounded in-memory deduplication set to prevent displaying the exact same push notification multiple times
 const MAX_SW_EVENTS = 500;
 const processedSwEvents = new Set();
 const swEventQueue = [];
 
 function isDuplicatePush(eventId) {
   if (!eventId) return false;
-  if (processedSwEvents.has(eventId)) {
-    console.log(`[FCM ServiceWorker] Suppressed duplicate push for eventId: ${eventId}`);
-    return true;
-  }
-  if (swEventQueue.length >= MAX_SW_EVENTS) {
-    const oldest = swEventQueue.shift();
-    processedSwEvents.delete(oldest);
-  }
+  if (processedSwEvents.has(eventId)) return true;
+  if (swEventQueue.length >= MAX_SW_EVENTS) processedSwEvents.delete(swEventQueue.shift());
   processedSwEvents.add(eventId);
   swEventQueue.push(eventId);
   return false;
 }
 
-// Helper to detect stored customer locale (from Cache Storage synced by I18nContext, or device navigator)
+/* ------------------------------- locale ------------------------------- */
+
+// The page (I18nContext) stores the chosen locale in Cache Storage for us.
 async function getStoredLocale() {
   try {
-    if (typeof caches !== "undefined") {
-      const cache = await caches.open("blackhousse-locale");
-      const match = await cache.match("/locale");
-      if (match) {
-        const stored = (await match.text()).trim();
-        if (stored) return stored;
-      }
+    const cache = await caches.open("blackhousse-locale");
+    const match = await cache.match("/locale");
+    if (match) {
+      const stored = (await match.text()).trim().slice(0, 2);
+      if (PUSH_LOCALES.includes(stored)) return stored;
     }
   } catch (_) {}
 
-  if (self.navigator?.language?.toLowerCase().startsWith("ar")) {
-    return "ar";
-  }
-  if (self.navigator?.language?.toLowerCase().startsWith("en")) {
-    return "en";
-  }
-  return "fr";
+  const nav = (self.navigator && self.navigator.language ? self.navigator.language : "").toLowerCase();
+  if (nav.startsWith("ar")) return "ar";
+  if (nav.startsWith("en")) return "en";
+  return DEFAULT_LOCALE;
 }
 
-// Handle background messages via Firebase SDK (Primary FCM handler)
-messaging.onBackgroundMessage(async (payload) => {
-  console.log("[FCM ServiceWorker] Received background message payload:", payload);
+function pickLocalized(data, locale) {
+  const fb = FALLBACK_TEXT[locale] || FALLBACK_TEXT[DEFAULT_LOCALE];
+  return {
+    title: data["title_" + locale] || data["title_" + DEFAULT_LOCALE] || data.title || fb.title,
+    body: data["body_" + locale] || data["body_" + DEFAULT_LOCALE] || data.body || fb.body,
+  };
+}
 
-  const eventId =
-    payload.data?.eventId ||
-    (payload.data?.reference
-      ? `ref_${payload.data.reference}_${payload.data.status || payload.data.type || "update"}`
-      : null) ||
-    payload.fcmMessageId ||
-    payload.messageId;
-
-  if (eventId && isDuplicatePush(eventId)) {
-    return;
-  }
+async function showLocalizedNotification(data) {
+  data = data || {};
+  const eventId = data.eventId || (data.reference ? "ref_" + data.reference + "_" + (data.status || data.type || "update") : null);
+  if (eventId && isDuplicatePush(eventId)) return;
 
   const locale = await getStoredLocale();
+  const { title, body } = pickLocalized(data, locale);
+  const tag = data.tag || (data.reference ? "bh-order-" + data.reference : "blackhousse-alert");
 
-  let notificationTitle =
-    payload.notification?.title ||
-    payload.data?.title ||
-    "BlackHousse";
-
-  let notificationBody =
-    payload.notification?.body ||
-    payload.data?.body ||
-    "Nouvelle mise à jour de commande.";
-
-  // Apply multilingual notification title & body based on user locale
-  if (locale === "ar") {
-    if (payload.data?.title_ar) notificationTitle = payload.data.title_ar;
-    if (payload.data?.body_ar) notificationBody = payload.data.body_ar;
-  } else if (locale === "en") {
-    if (payload.data?.title_en) notificationTitle = payload.data.title_en;
-    if (payload.data?.body_en) notificationBody = payload.data.body_en;
-  }
-
-  const tag =
-    payload.data?.tag ||
-    (payload.data?.reference ? `bh-order-${payload.data.reference}` : "blackhousse-order");
-
-  const notificationOptions = {
-    body: notificationBody,
-    icon: payload.notification?.icon || payload.data?.icon || "/icons/icon-192x192.png",
-    badge: payload.notification?.badge || payload.data?.badge || "/icons/icon-72x72.png",
+  return self.registration.showNotification(title, {
+    body,
+    icon: data.icon || DEFAULT_ICON,
+    badge: data.badge || DEFAULT_BADGE,
     vibrate: [200, 100, 200],
-    data: {
-      url:
-        payload.fcmOptions?.link ||
-        payload.data?.url ||
-        payload.data?.click_action ||
-        "/",
-      ...payload.data,
-    },
     tag,
-    renotify: false, // Prevents repeat sound/vibration alerts when updating existing notification tag
-  };
+    renotify: true, // a NEW status on the same order should alert again
+    dir: locale === "ar" ? "rtl" : "ltr",
+    lang: locale,
+    data: { ...data, url: data.url || "/" },
+  });
+}
 
-  console.log(`[FCM ServiceWorker] Displaying notification: "${notificationTitle}" (tag: ${tag}, eventId: ${eventId || "none"})`);
-  return self.registration.showNotification(notificationTitle, notificationOptions);
-});
+/* ------------------------------- FCM ------------------------------- */
 
-// Guarded native push event: Only handles non-FCM pushes to prevent duplicate display
+let messaging = null;
+try {
+  if (self.BH_FIREBASE_CONFIG && self.BH_FIREBASE_CONFIG.apiKey) {
+    firebase.initializeApp(self.BH_FIREBASE_CONFIG);
+    messaging = firebase.messaging();
+  } else {
+    console.warn("[firebase-messaging-sw] Missing Firebase config, push disabled.");
+  }
+} catch (err) {
+  console.warn("[firebase-messaging-sw] Firebase init error:", err);
+}
+
+if (messaging) {
+  // Data-only messages always arrive here when no page of the site is focused.
+  messaging.onBackgroundMessage((payload) => showLocalizedNotification(payload.data));
+}
+
+// Non-FCM pushes only (FCM payloads are handled by onBackgroundMessage above).
 self.addEventListener("push", (event) => {
   if (!event.data) return;
-
+  let raw = null;
   try {
-    const rawData = event.data.json();
-
-    // FCM payloads (containing from, fcmMessageId, google.c.*, or eventId)
-    // are already processed by messaging.onBackgroundMessage. Dropping here prevents dual display.
-    const isFcm =
-      rawData.from ||
-      rawData.fcmMessageId ||
-      rawData["google.c.sender.id"] ||
-      rawData.fcmOptions ||
-      (rawData.data && (rawData.data["google.c.sender.id"] || rawData.data.eventId));
-
-    if (isFcm) {
-      return;
-    }
-
-    const notification = rawData.notification || {};
-    const data = rawData.data || {};
-    const eventId = data.eventId || (data.reference ? `raw_${data.reference}` : null);
-
-    if (eventId && isDuplicatePush(eventId)) {
-      return;
-    }
-
-    const title = notification.title || data.title || "BlackHousse";
-    const tag = data.tag || (data.reference ? `bh-order-${data.reference}` : "blackhousse-order");
-    const options = {
-      body: notification.body || data.body || "",
-      icon: notification.icon || data.icon || "/icons/icon-192x192.png",
-      badge: notification.badge || data.badge || "/icons/icon-72x72.png",
-      vibrate: [200, 100, 200],
-      data: {
-        url: rawData.fcmOptions?.link || data.url || data.click_action || "/",
-        ...data,
-      },
-      tag,
-      renotify: false,
-    };
-
-    console.log(`[FCM ServiceWorker] Displaying non-FCM fallback notification: "${title}"`);
-    event.waitUntil(self.registration.showNotification(title, options));
-  } catch (e) {
-    // If payload is plain text and not FCM JSON
-    console.log("[FCM ServiceWorker] Displaying text fallback notification");
+    raw = event.data.json();
+  } catch (_) {
     event.waitUntil(
       self.registration.showNotification("BlackHousse", {
         body: event.data.text(),
-        icon: "/icons/icon-192x192.png",
+        icon: DEFAULT_ICON,
         tag: "blackhousse-text",
-        renotify: false,
       })
     );
+    return;
   }
+
+  const isFcm =
+    raw.from ||
+    raw.fcmMessageId ||
+    raw["google.c.sender.id"] ||
+    (raw.data && (raw.data["google.c.sender.id"] || raw.data.eventId));
+  if (isFcm && messaging) return;
+
+  event.waitUntil(showLocalizedNotification(raw.data || raw));
 });
 
-// Click event: Focus existing window or open new window
+/* --------------------------- notification click --------------------------- */
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-
-  const targetUrl = event.notification.data?.url || "/";
+  const target = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin);
 
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      // Look for already open BlackHousse tab
-      for (const client of clientList) {
-        if (client.url && client.url.includes(self.location.origin) && "focus" in client) {
-          if ("navigate" in client) {
-            client.navigate(targetUrl);
-          }
-          return client.focus();
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
+      const sameOrigin = list.filter((c) => c.url && c.url.startsWith(self.location.origin));
+
+      // 1. A tab already on the target page (e.g. /Admin): reuse it.
+      const samePage = sameOrigin.find((c) => new URL(c.url).pathname === target.pathname);
+      if (samePage) {
+        if ("navigate" in samePage && samePage.url !== target.href) {
+          await samePage.navigate(target.href).catch(() => {});
         }
+        return samePage.focus();
       }
 
-      // If no window is open, open a new window
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
-      }
+      // 2. Otherwise open a new tab, so we never navigate away from a page
+      //    the user is busy with (e.g. a checkout form).
+      if (clients.openWindow) return clients.openWindow(target.href);
     })
   );
 });
-

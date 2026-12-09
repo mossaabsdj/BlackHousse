@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { admin, json, parse } from "@/lib/admin/http";
 import { PRODUCT_INCLUDE, assertProductRefs, parseGroupIds, productSpec, toAdminProduct } from "@/lib/admin/catalog";
 import { syncProductChange } from "@/lib/firebase-admin";
+import { runAfterResponse } from "@/lib/after-response";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +21,7 @@ export const POST = admin(async ({ body }) => {
   });
 
   // Synchronize new product to Firebase in real-time
-  syncProductChange(row.id, row).catch((err) =>
-    console.warn("[products] Firebase new product sync error:", err.message)
-  );
+  runAfterResponse("product-sync", () => syncProductChange(row.id, row));
 
   return json({ item: toAdminProduct(row) }, 201);
 });

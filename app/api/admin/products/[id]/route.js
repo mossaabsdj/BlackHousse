@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { admin, json, parse } from "@/lib/admin/http";
 import { PRODUCT_INCLUDE, assertProductRefs, parseGroupIds, productSpec, toAdminProduct } from "@/lib/admin/catalog";
 import { syncProductChange, syncProductDelete } from "@/lib/firebase-admin";
+import { runAfterResponse } from "@/lib/after-response";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,7 @@ export const PATCH = admin(async ({ params, body }) => {
   });
 
   // Synchronize product availability change to Firebase in real-time
-  syncProductChange(params.id, row).catch((err) =>
-    console.warn("[products] Firebase sync error:", err.message)
-  );
+  runAfterResponse("product-sync", () => syncProductChange(params.id, row));
 
   return json({ item: toAdminProduct(row) });
 });
@@ -33,9 +32,7 @@ export const DELETE = admin(async ({ params }) => {
   await prisma.product.delete({ where: { id: params.id } });
 
   // Synchronize product deletion to Firebase in real-time
-  syncProductDelete(params.id).catch((err) =>
-    console.warn("[products] Firebase delete sync error:", err.message)
-  );
+  runAfterResponse("product-delete-sync", () => syncProductDelete(params.id));
 
   return json({ ok: true });
 });

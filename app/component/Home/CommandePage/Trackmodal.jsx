@@ -175,7 +175,7 @@ function TrackedOrder({ order, t, onRefresh }) {
   const { content, locale } = useI18n();
   const k = t.track;
   const ar = locale === "ar";
-  const { liveOrder } = useRealtimeOrder(order.reference);
+  const { liveOrder } = useRealtimeOrder(order.reference, { phone: order.customerPhone });
 
   // ⚠️ All hooks BEFORE any early return (rules of hooks)
   const [cancelling, setCancelling] = useState(false);
@@ -214,7 +214,9 @@ function TrackedOrder({ order, t, onRefresh }) {
       setCancelError(
         err?.code === "ORDER_NOT_CANCELLABLE" || err?.status === 422 || err?.status === 409
           ? disabledMsg
-          : err?.message || k.errors.generic
+          : err?.status === 429
+          ? k.errors.tooMany
+          : k.errors.cancelFailed || k.errors.generic
       );
       if (onRefresh) onRefresh();
     } finally {
@@ -242,7 +244,10 @@ function TrackedOrder({ order, t, onRefresh }) {
       ...history,
       {
         status: liveOrder.status,
-        label: liveOrder.statusLabel || liveOrder.status,
+        label:
+          getLocalizedOrderStatus(liveOrder.status, order.fulfillment, content) ||
+          liveOrder.statusLabel ||
+          liveOrder.status,
         at: liveOrder.updatedAt || new Date().toISOString(),
       },
     ];
@@ -550,8 +555,8 @@ export default function TrackModal({
       const cleanPhone = value ? normalizePhone(value) : "";
       const cleanRef = ref ? ref.trim() : "";
 
-      if (!cleanPhone && !cleanRef) return setError(k.errors.phone);
-      if (cleanPhone && !isValidPhone(cleanPhone)) return setError(k.errors.phone);
+      // The phone used for the order is required (a reference alone is not enough).
+      if (!cleanPhone || !isValidPhone(cleanPhone)) return setError(k.errors.phone);
 
       busy.current = true;
       setLoading(true);
@@ -581,7 +586,7 @@ export default function TrackModal({
   );
 
   useEffect(() => {
-    if (autoSearch && (initialPhone || initialReference)) {
+    if (autoSearch && initialPhone) {
       run(initialPhone, initialReference);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -595,30 +600,6 @@ export default function TrackModal({
     });
     return () => cancelAnimationFrame(id);
   }, [orders]);
-
-  // Auto-link FCM token to tracked orders if permission granted
-  useEffect(() => {
-    if (!orders || orders.length === 0) return;
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      const savedToken = localStorage.getItem("bh_fcm_token");
-      if (savedToken) {
-        orders.forEach((o) => {
-          if (o.reference) {
-            fetch("/api/notifications/subscribe", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                token: savedToken,
-                role: "CLIENT",
-                orderReference: o.reference,
-                customerPhone: phone ? normalizePhone(phone) : o.customerPhone || null,
-              }),
-            }).catch(() => {});
-          }
-        });
-      }
-    }
-  }, [orders, phone]);
 
   const displayOrders = (orders || []).filter(
     (o) => !isInactiveOrder(o.status) && !isInactiveOrder(o.statusLabel)
@@ -635,7 +616,7 @@ export default function TrackModal({
                 await Notification.requestPermission();
               } catch (_) {}
             }
-            run(phone);
+            run(phone, initialReference);
           }}
           noValidate
           className="space-y-3"

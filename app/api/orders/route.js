@@ -1,10 +1,13 @@
 import crypto from "node:crypto";
-import { NextResponse, after } from "next/server";
-import { Prisma, PrismaClient } from "@prisma/client";
-import { Redis } from "@upstash/redis";
+import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 
-import { orderRateLimit } from "@/lib/order-rate-limit";
+import { prisma } from "@/lib/prisma";
+import { redis } from "@/lib/redis";
+import { rateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
+import { runAfterResponse } from "@/lib/after-response";
+import { getDailyNumber } from "@/lib/ordering/daily-number";
 import {
   ORDER_INCLUDE,
   serializeOrder,
@@ -18,10 +21,6 @@ import {
   syncOrderCreated,
   notifyAdminsNewOrder,
 } from "@/lib/firebase-admin";
-import { console } from "node:inspector";
-
-const prisma = new PrismaClient();
-const redis = Redis.fromEnv();
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +28,7 @@ const MAX_QTY = 50;
 const MAX_LINES = 40;
 const MAX_BODY = 20_000;
 const IDEMPOTENCY_LOCK_TTL_SECONDS = 300; // 5 minutes
+const ORDER_RATE_LIMIT = { limit: 5, windowMs: 10 * 60 * 1000 }; // per IP
 
 const fail = (status, code, message, extra = {}) =>
   NextResponse.json(
@@ -62,6 +62,7 @@ function getIdempotencyRedisKey(idemKey) {
  * PostgreSQL's unique idempotencyKey constraint remains the permanent safeguard.
  */
 async function acquireOrderLock(idemKey) {
+  if (!redis) return null; // no Redis: PostgreSQL's unique idempotencyKey still protects
   const key = getIdempotencyRedisKey(idemKey);
   const token = crypto.randomUUID();
 
@@ -91,7 +92,12 @@ async function releaseOrderLock(lock) {
   await redis.eval(script, [lock.key], [lock.token]);
 }
 
-function handleExistingOrder(existingOrder, requestHash) {
+/**
+ * Same Idempotency-Key seen again (double click, retry after a network error,
+ * page reload...): return the order that already exists, never create another.
+ * No notification / Firebase sync is triggered for a replay.
+ */
+async function handleExistingOrder(existingOrder, requestHash) {
   if (existingOrder.requestHash !== requestHash) {
     return fail(
       409,
@@ -100,14 +106,33 @@ function handleExistingOrder(existingOrder, requestHash) {
     );
   }
 
-  return ok(existingOrder, 200, true);
+  const dailyNumber = await getDailyNumber(prisma, existingOrder).catch(() => null);
+  return ok({ ...existingOrder, dailyNumber }, 200, true);
+}
+
+const findByIdempotencyKey = (idemKey) =>
+  prisma.order.findUnique({
+    where: { idempotencyKey: idemKey },
+    include: ORDER_INCLUDE,
+  });
+
+/**
+ * Another request with the same key holds the lock (simultaneous submit).
+ * Wait a little for it to commit, then answer with ITS order.
+ */
+async function waitForOrder(idemKey, { attempts = 8, delayMs = 500 } = {}) {
+  for (let i = 0; i < attempts; i++) {
+    await new Promise((r) => setTimeout(r, delayMs));
+    const order = await findByIdempotencyKey(idemKey);
+    if (order) return order;
+  }
+  return null;
 }
 
 export async function POST(request) {
   try {
     // 1. Validate the idempotency key before doing order work.
     const idemKey = request.headers.get("idempotency-key");
-console.log("idemKey", idemKey);
     if (!idemKey || !/^[\w-]{8,100}$/.test(idemKey)) {
       return fail(
         400,
@@ -274,10 +299,7 @@ console.log("idemKey", idemKey);
     });
 
     // 6. Check PostgreSQL first. It is the permanent source of truth.
-    const existing = await prisma.order.findUnique({
-      where: { idempotencyKey: idemKey },
-      include: ORDER_INCLUDE,
-    });
+    const existing = await findByIdempotencyKey(idemKey);
 
     if (existing) {
       return handleExistingOrder(existing, requestHash);
@@ -295,21 +317,21 @@ console.log("idemKey", idemKey);
     }
 
     if (orderLock && !orderLock.acquired) {
-      // The first request may have committed just before this second lookup.
-      const duplicate = await prisma.order.findUnique({
-        where: { idempotencyKey: idemKey },
-        include: ORDER_INCLUDE,
-      });
+      // Simultaneous request with the same key: the first one is creating the
+      // order right now. Wait for it and return the same order.
+      const duplicate = (await findByIdempotencyKey(idemKey)) ?? (await waitForOrder(idemKey));
 
       if (duplicate) {
         return handleExistingOrder(duplicate, requestHash);
       }
 
+      // Still not committed (or the first request failed): the client retries
+      // with the SAME key, so this can never create a second order.
       return fail(
         409,
         "ORDER_PROCESSING",
         "This order is already being processed. Please try again shortly.",
-        { retryAfter: 2 }
+        { retryAfter: 1 }
       );
     }
 
@@ -317,26 +339,19 @@ console.log("idemKey", idemKey);
     try {
       // 8. Rate limit only new order-creation attempts.
       // Completed idempotent replays above do not consume another rate-limit slot.
+      // Falls back to an in-memory limiter if Redis is down (never blocks ordering).
       const ip = getClientIp(request) || "127.0.0.1";
-
-      let rateLimitResult;
-
-      try {
-        rateLimitResult = await orderRateLimit.limit(ip);
-      } catch (error) {
-        console.error("Order rate limiter unavailable:", error);
-        return fail(
-          503,
-          "SERVICE_UNAVAILABLE",
-          "Order service temporarily unavailable."
-        );
-      }
+      const rateLimitResult = await rateLimit("orders", ip, ORDER_RATE_LIMIT);
 
       if (!rateLimitResult.success) {
-        const retryAfter = Math.max(
-          1,
-          Math.ceil((rateLimitResult.reset - Date.now()) / 1000)
-        );
+        // A simultaneous duplicate of an order being created right now must get
+        // that order back, not a rate-limit error.
+        const duplicate = await waitForOrder(idemKey, { attempts: 4, delayMs: 500 });
+        if (duplicate) {
+          return handleExistingOrder(duplicate, requestHash);
+        }
+
+        const retryAfter = rateLimitResult.retryAfter;
 
         return NextResponse.json(
           {
@@ -493,22 +508,6 @@ console.log("idemKey", idemKey);
       // 10. Create the order, retrying unique-reference collisions.
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
-          const todayKey = new Date().toISOString().slice(0, 10);
-
-          const startOfDay = new Date(`${todayKey}T00:00:00.000Z`);
-          const endOfDay = new Date(`${todayKey}T23:59:59.999Z`);
-
-          const todayCount = await prisma.order.count({
-            where: {
-              createdAt: {
-                gte: startOfDay,
-                lte: endOfDay,
-              },
-            },
-          });
-
-          const dailyNumber = todayCount + 1;
-
           const order = await prisma.order.create({
             data: {
               reference: generateReference(),
@@ -548,7 +547,8 @@ console.log("idemKey", idemKey);
             include: ORDER_INCLUDE,
           });
 
-          // This number is added to the response object only; it is not persisted.
+          // "Order of the day" number, derived from the local business day (not persisted).
+          const dailyNumber = await getDailyNumber(prisma, order).catch(() => null);
           const responseOrder = {
             ...order,
             dailyNumber,
@@ -556,24 +556,9 @@ console.log("idemKey", idemKey);
 
           // Run Firebase synchronization and admin notification after the response.
           // These are scheduled only for a newly created order, never for a replay.
-          after(async () => {
-            try {
-              await syncOrderCreated(responseOrder);
-            } catch (error) {
-              console.warn(
-                "[orders] Firebase sync error:",
-                error?.message ?? error
-              );
-            }
-
-            try {
-              await notifyAdminsNewOrder(responseOrder);
-            } catch (error) {
-              console.warn(
-                "[orders] Admin push error:",
-                error?.message ?? error
-              );
-            }
+          runAfterResponse("new-order", async () => {
+            await syncOrderCreated(responseOrder);
+            await notifyAdminsNewOrder(responseOrder);
           });
 
           if (
@@ -614,24 +599,17 @@ console.log("idemKey", idemKey);
             error instanceof Prisma.PrismaClientKnownRequestError &&
             error.code === "P2002"
           ) {
-            const target = String(error.meta?.target ?? "");
-
-            if (target.includes("idempotencyKey")) {
-              const duplicate = await prisma.order.findUnique({
-                where: { idempotencyKey: idemKey },
-                include: ORDER_INCLUDE,
-              });
-
-              return duplicate
-                ? handleExistingOrder(duplicate, requestHash)
-                : fail(
-                    409,
-                    "IDEMPOTENCY_CONFLICT",
-                    "The order key already exists. Please retry with the same key."
-                  );
+            // Unique violation. Do not rely on error.meta.target (its shape differs
+            // between Prisma versions / drivers): ask the database directly.
+            // 1) Our idempotency key now exists -> a simultaneous request with the
+            //    same key won the race: return ITS order (no second order).
+            const duplicate = await findByIdempotencyKey(idemKey);
+            if (duplicate) {
+              return handleExistingOrder(duplicate, requestHash);
             }
 
-            // Retry other unique-constraint collisions (for example reference).
+            // 2) Otherwise it was the random reference colliding: the whole create
+            //    was rolled back (nested writes are atomic), so retry with a new one.
             if (attempt < 4) {
               continue;
             }

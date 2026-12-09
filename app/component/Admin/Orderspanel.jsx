@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef, useState ,useCallback} from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   RefreshCw,
   Search,
@@ -22,10 +23,13 @@ import {
   SlidersHorizontal,
   EyeOff,
   XCircle,
+  Power,
+  Loader2,
 } from "lucide-react";
 import { api, formatDate, formatPrice, useList } from "./adminApi";
 import { ErrorBox, btnGhost, btnPrimary, card, inputClass } from "./Ui";
 import { useRealtimeAdminOrders } from "@/lib/Firebase";
+import { DASHBOARD } from "@/lib/realtime/config";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import QuickOrderModal from "./QuickOrderModal";
 import AvailabilityModal from "./AvailabilityModal";
@@ -63,12 +67,35 @@ export function saveAutoConfirm(on) {
   } catch {}
 }
 
+/* One shared AudioContext for the whole page. Creating one per order leaks them
+   (browsers cap the number of live contexts, then the chime goes silent). */
+let chimeCtx = null;
+function getChimeContext() {
+  if (typeof window === "undefined") return null;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  if (!chimeCtx || chimeCtx.state === "closed") chimeCtx = new AudioContextClass();
+  return chimeCtx;
+}
+
+/* Browsers only allow audio after a user gesture: unlock the context on the
+   first click / key / touch so later chimes can play without interaction. */
+function unlockChimeOnFirstGesture() {
+  if (typeof window === "undefined") return () => {};
+  const unlock = () => {
+    const ctx = getChimeContext();
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+  };
+  const events = ["pointerdown", "keydown", "touchstart"];
+  events.forEach((e) => window.addEventListener(e, unlock, { passive: true }));
+  return () => events.forEach((e) => window.removeEventListener(e, unlock));
+}
+
 /** Synthesizes a crisp, two-tone service bell chime (Ding-Dong) using the Web Audio API */
 function playOrderChime() {
   try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
+    const ctx = getChimeContext();
+    if (!ctx) return;
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
@@ -657,6 +684,39 @@ export default function OrdersPanel() {
     saveAutoPrint(next);
   };
 
+  // Restaurant open/closed = global product availability (closed -> nothing orderable).
+  const [restaurant, setRestaurant] = useState(null); // { open, total, available }
+  const [restaurantBusy, setRestaurantBusy] = useState(false);
+  const loadRestaurant = useCallback(async () => {
+    try {
+      setRestaurant(await api.get("/api/admin/products/availability"));
+    } catch {
+      /* keep last known state */
+    }
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch, sets state after await
+    loadRestaurant();
+  }, [loadRestaurant]);
+
+  const toggleRestaurant = async () => {
+    if (!restaurant || restaurantBusy) return;
+    const open = !restaurant.open;
+    const msg = open
+      ? t("Admin.orders.restaurantOpenConfirm", {}, "Ouvrir le restaurant ? Tous les produits redeviennent disponibles.")
+      : t("Admin.orders.restaurantCloseConfirm", {}, "Fermer le restaurant ? Tous les produits deviennent indisponibles et les clients ne pourront plus commander.");
+    if (!window.confirm(msg)) return;
+    setRestaurantBusy(true);
+    setActionError("");
+    try {
+      setRestaurant(await api.post("/api/admin/products/availability", { available: open }));
+    } catch (e) {
+      setActionError(e.message || t("Admin.orders.restaurantError", {}, "Impossible de changer l'état du restaurant"));
+    } finally {
+      setRestaurantBusy(false);
+    }
+  };
+
   const toggleAutoConfirm = () => {
     const next = !autoConfirmRef.current;
     autoConfirmRef.current = next;
@@ -686,8 +746,19 @@ export default function OrdersPanel() {
   const markNew = (reference) => {
     if (!reference) return;
     setNewRefs((s) => [...s, reference]);
-    setTimeout(() => setNewRefs((s) => s.filter((r) => r !== reference)), 10000);
+    setTimeout(() => setNewRefs((s) => s.filter((r) => r !== reference)), DASHBOARD.highlightMs);
   };
+
+  // Unlock audio on the first interaction so the chime works without a click per order
+  useEffect(() => unlockChimeOnFirstGesture(), []);
+
+  // Deep link from an admin push: /Admin?tab=orders&ref=BH-... highlights the order
+  useEffect(() => {
+    try {
+      const ref = new URLSearchParams(window.location.search).get("ref");
+      if (ref) markNew(ref);
+    } catch {}
+  }, []);
 
   /** Impression manuelle d'un ticket (tous statuts) */
   const printOrder = async (order) => {
@@ -707,7 +778,7 @@ export default function OrdersPanel() {
     try {
       await printOrderTicket(order, { formatPrice });
     } catch (err) {
-      setActionError(`Impression ${ref} : ${err.message}`);
+      setActionError(t("Admin.orders.printError", { ref, error: err.message }, `Impression ${ref} : ${err.message}`));
     } finally {
       clearTimeout(safety);
       stopSpinner();
@@ -725,28 +796,36 @@ export default function OrdersPanel() {
         const data = await api.get(`/api/admin/orders?scope=active&q=${encodeURIComponent(reference)}`);
         order = (data.items ?? []).find((o) => o.reference === reference) ?? null;
       }
-      if (!order) throw new Error("commande introuvable");
+      if (!order) throw new Error(t("Admin.orders.orderNotFound", {}, "Commande introuvable"));
 
       // Sécurité : pas d'impression en rafale de commandes anciennes
       const age = Date.now() - new Date(order.createdAt).getTime();
-      if (age > 10 * 60 * 1000) return;
+      if (age > DASHBOARD.autoPrintMaxAgeMs) return;
 
       await printOrderTicket(order, { formatPrice });
     } catch (err) {
       releasePrint(reference);
-      setActionError(`Impression automatique ${reference} : ${err.message}`);
+      setActionError(t("Admin.orders.autoPrintError", { ref: reference, error: err.message }, `Impression automatique ${reference} : ${err.message}`));
     }
   };
 
-  // Guard against overlapping API refreshes
+  // No overlapping API refreshes, but a refresh requested while one is running is
+  // NOT dropped: it runs once right after (otherwise a new order could be missed).
   const isRefreshingRef = useRef(false);
+  const reloadPendingRef = useRef(false);
 
   const safeReload = useCallback(
     async (silent = true) => {
-      if (isRefreshingRef.current) return;
+      if (isRefreshingRef.current) {
+        reloadPendingRef.current = true;
+        return;
+      }
       isRefreshingRef.current = true;
       try {
-        await reload(silent);
+        do {
+          reloadPendingRef.current = false;
+          await reload(silent);
+        } while (reloadPendingRef.current);
       } finally {
         isRefreshingRef.current = false;
       }
@@ -755,10 +834,9 @@ export default function OrdersPanel() {
   );
 
   // Firebase Real-time Listener for Instant Order Notifications & Sound
+  // (Customer orders only. Orders typed in by staff arrive as silent changes.)
   const { connected } = useRealtimeAdminOrders({
     onNewOrder: (event) => {
-      console.log("[Firebase] New order event:", event);
-
       // Reload order list silently and immediately without requiring a page refresh
       safeReload(true);
 
@@ -769,28 +847,28 @@ export default function OrdersPanel() {
       autoConfirmOrder(event.reference);
 
       // Show prominent alert at the top of the page
+      // Name / total are not in the public event: the toast reads them from the list
       setNotification({
         type: "NEW_ORDER",
         reference: event.reference,
         dailyNumber: event.dailyNumber ?? null,
-        customerName: event.customerName,
-        total: event.total,
         at: new Date(),
       });
     },
     onStatusChange: (event) => {
       // Keep statuses in sync if modified in another tab or worker
       safeReload(true);
-      if (event?.status === "CANCELLED" || event?.newStatus === "CANCELLED") {
+      if (event?.status === "CANCELLED") {
         setNotification({
           type: "ORDER_CANCELLED",
           reference: event.reference,
-          dailyNumber: event.dailyNumber ?? null,
-          customerName: event.customerName || "Un client",
-          total: event.total,
           at: new Date(),
         });
       }
+    },
+    onSilentChange: () => {
+      // Order typed in by staff on another screen: refresh only, no alert
+      safeReload(true);
     },
     onReconnect: () => {
       // Refresh authoritative data silently on reconnect
@@ -803,7 +881,7 @@ export default function OrdersPanel() {
 
     const timer = setTimeout(() => {
       setNotification(null);
-    }, 5000);
+    }, DASHBOARD.toastMs);
 
     return () => clearTimeout(timer);
   }, [notification]);
@@ -818,7 +896,7 @@ export default function OrdersPanel() {
   // Fallback background polling only if Firebase is not connected
   useEffect(() => {
     if (connected) return;
-    const id = setInterval(() => safeReload(true), 45000);
+    const id = setInterval(() => safeReload(true), DASHBOARD.fallbackPollMs);
     return () => clearInterval(id);
   }, [safeReload, connected]);
 
@@ -831,6 +909,11 @@ export default function OrdersPanel() {
     () => (items ?? []).map((o) => (overrides[o.reference] ? { ...o, status: overrides[o.reference] } : o)),
     [items, overrides]
   );
+
+  // Order shown in the real-time toast (name / total come from the authoritative list)
+  const notificationOrder = notification
+    ? orders.find((o) => o.reference === notification.reference) ?? null
+    : null;
 
   // Répartition en 3 colonnes, les plus anciennes en premier (commandes annulées affichées jusqu'au clic)
   const grouped = useMemo(() => {
@@ -974,8 +1057,8 @@ export default function OrdersPanel() {
 
   return (
     <section className="space-y-3">
-      {/* Notification temps réel : petit toast en haut */}
-      {notification && (
+      {/* Real-time toast, rendered on <body> so it shows on every dashboard tab */}
+      {notification && typeof document !== "undefined" && createPortal(
         <div
           role="alert"
           className={`fixed top-4 end-4 z-[60] w-[calc(100vw-2rem)] max-w-xs overflow-hidden rounded-2xl text-white shadow-xl ring-1 animate-in fade-in duration-300 ${
@@ -1001,16 +1084,20 @@ export default function OrdersPanel() {
                 · {formatDate(notification.at, { hour: "2-digit", minute: "2-digit" })}
               </p>
               <p className="font-extrabold text-sm truncate">
-                {notification.dailyNumber ? `#${notification.dailyNumber} · ` : ""}
+                {(notificationOrder?.dailyNumber ?? notification.dailyNumber)
+                  ? `#${notificationOrder?.dailyNumber ?? notification.dailyNumber} · `
+                  : ""}
                 <span className="font-mono">{notification.reference}</span>
               </p>
-              <p className="text-xs text-orange-50 truncate">
-                {notification.customerName}
-                {notification.customerName && notification.total ? " · " : ""}
-                {notification.total && (
-                  <strong className="text-white">{formatPrice(notification.total)}</strong>
-                )}
-              </p>
+              {notificationOrder && (
+                <p className="text-xs text-orange-50 truncate">
+                  {notificationOrder.customerName}
+                  {notificationOrder.customerName && notificationOrder.total ? " · " : ""}
+                  {notificationOrder.total ? (
+                    <strong className="text-white">{formatPrice(notificationOrder.total)}</strong>
+                  ) : null}
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-0.5 flex-none">
@@ -1041,11 +1128,12 @@ export default function OrdersPanel() {
           <div className="h-0.5 bg-white/20">
             <div
               className="h-full bg-white/80 origin-left"
-              style={{ animation: "toast-progress 5s linear forwards" }}
+              style={{ animation: `toast-progress ${DASHBOARD.toastMs}ms linear forwards` }}
             />
           </div>
           <style>{`@keyframes toast-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }`}</style>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Barre « Revenir en arrière » après un changement de statut */}
@@ -1086,25 +1174,22 @@ export default function OrdersPanel() {
         <QuickOrderModal
           onClose={() => setQuickOrderOpen(false)}
           onOrderCreated={(newOrder) => {
+            // Staff order: no chime / alert. Just refresh, highlight and print the ticket.
             reload(true);
-            playOrderChime();
             markNew(newOrder.reference);
-            printNewOrder(newOrder.reference);
-            setNotification({
-              type: "NEW_ORDER",
-              reference: newOrder.reference,
-              dailyNumber: newOrder.dailyNumber,
-              customerName: newOrder.customerName,
-              total: newOrder.total,
-              at: new Date(),
-            });
+            if (autoPrintRef.current && claimPrint(newOrder.reference)) {
+              printOrderTicket(newOrder, { formatPrice }).catch((err) => {
+                releasePrint(newOrder.reference);
+                setActionError(t("Admin.orders.printError", { ref: newOrder.reference, error: err.message }, `Impression ${newOrder.reference} : ${err.message}`));
+              });
+            }
           }}
         />
       )}
 
       {/* Availability Management Modal */}
       {availabilityOpen && (
-        <AvailabilityModal onClose={() => setAvailabilityOpen(false)} />
+        <AvailabilityModal onClose={() => { setAvailabilityOpen(false); loadRestaurant(); }} />
       )}
 
       {/* Barre unique : état, recherche, impression auto, actions */}
@@ -1134,6 +1219,41 @@ export default function OrdersPanel() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+
+        {/* Interrupteur : restaurant ouvert / fermé (disponibilité de tous les produits) */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(restaurant?.open)}
+          disabled={!restaurant || restaurantBusy}
+          onClick={toggleRestaurant}
+          title={
+            restaurant
+              ? t("Admin.orders.restaurantTooltip", { available: restaurant.available, total: restaurant.total }, `${restaurant.available}/${restaurant.total} produits disponibles`)
+              : undefined
+          }
+          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold whitespace-nowrap transition disabled:opacity-60 ${
+            restaurant?.open
+              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+              : "bg-red-50 border-red-200 text-red-700"
+          }`}
+        >
+          {restaurantBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Power className="w-4 h-4" />}
+          {restaurant?.open
+            ? t("Admin.orders.restaurantOpen", {}, "Restaurant ouvert")
+            : t("Admin.orders.restaurantClosed", {}, "Restaurant fermé")}
+          <span
+            className={`relative inline-flex h-5 w-9 flex-none rounded-full transition-colors duration-200 ${
+              restaurant?.open ? "bg-emerald-500" : "bg-red-400"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${
+                restaurant?.open ? "start-[18px]" : "start-0.5"
+              }`}
+            />
+          </span>
+        </button>
 
         {/* Interrupteur : impression automatique des nouvelles commandes */}
         <button

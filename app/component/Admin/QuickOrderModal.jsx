@@ -189,9 +189,8 @@ function OptionsModal({ product, onClose, onAdd }) {
     [groups, selected]
   );
 
+  // Staff are trusted: options are free choice (no "required option" blocking).
   const unitPrice = product.price + chosen.reduce((s, o) => s + o.price, 0);
-  const missing = groups.filter((g) => (selected[g.id] || []).length < minOf(g));
-  const valid = missing.length === 0;
 
   return (
     <Sheet
@@ -199,12 +198,6 @@ function OptionsModal({ product, onClose, onAdd }) {
       onClose={onClose}
       footer={
         <div className="space-y-2">
-          {!valid && (
-            <p className="text-xs font-semibold text-red-600 flex items-center gap-1.5">
-              <AlertCircle className="w-3.5 h-3.5" />
-              {t("OrderingPage.product.chooseMissing", {}, "Choisissez :")} {missing.map((g) => g.name).join(", ")}
-            </p>
-          )}
           <div className="flex items-center gap-3">
             <QtyStepper
               value={qty}
@@ -213,7 +206,6 @@ function OptionsModal({ product, onClose, onAdd }) {
             />
             <button
               type="button"
-              disabled={!valid}
               onClick={() => onAdd(chosen, qty, unitPrice)}
               className={`${btnPrimary} flex-1 flex items-center justify-between gap-2 px-5 disabled:opacity-50 disabled:cursor-not-allowed`}
             >
@@ -286,7 +278,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
 
   // Order fields
   const [customerName, setCustomerName] = useState("Client Comptoir");
-  const [customerPhone, setCustomerPhone] = useState("0550000000");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [fulfillment, setFulfillment] = useState("pickup");
   const [municipalityName, setMunicipalityName] = useState("");
   const [address, setAddress] = useState("");
@@ -427,10 +419,9 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Only check: at least one item. Everything else is optional for staff.
     if (items.length === 0)
       return setFormError(t("Admin.orders.emptyError", {}, "Veuillez sélectionner au moins un article."));
-    if (fulfillment === "delivery" && !address.trim())
-      return setFormError(t("Admin.orders.addressRequired", {}, "Veuillez renseigner l'adresse de livraison."));
 
     setSubmitting(true);
     setFormError("");
@@ -438,7 +429,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
     try {
       const payload = {
         customerName: customerName.trim() || t("Admin.orders.counterCustomer", {}, "Client Comptoir"),
-        customerPhone: customerPhone.trim() || "0550000000",
+        customerPhone: customerPhone.trim(),
         fulfillment: fulfillment === "delivery" ? "DELIVERY" : "PICKUP",
         municipalityName: fulfillment === "delivery" ? municipalityName : null,
         address: fulfillment === "delivery" ? address : null,

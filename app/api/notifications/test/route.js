@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin/auth";
-import { sendTestNotification, sendFcmMessage } from "@/lib/firebase-admin";
+import { sendTestNotification } from "@/lib/firebase-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export async function POST(request) {
     const auth = await requireAdmin(request);
     if (!auth.ok) {
       return NextResponse.json(
-        { code: "UNAUTHORIZED", message: "Accès réservé aux administrateurs." },
+        { code: "UNAUTHORIZED", message: "Admin session required." },
         { status: auth.status }
       );
     }
@@ -23,7 +23,7 @@ export async function POST(request) {
 
     if (!targetToken || typeof targetToken !== "string") {
       return NextResponse.json(
-        { code: "MISSING_TOKEN", message: "Token FCM de destination manquant." },
+        { code: "MISSING_TOKEN", message: "Missing FCM token." },
         { status: 400 }
       );
     }
@@ -32,7 +32,7 @@ export async function POST(request) {
 
     if (!result.success) {
       return NextResponse.json(
-        { code: "DELIVERY_FAILED", message: result.error || "Échec de l'envoi de la notification." },
+        { code: "DELIVERY_FAILED", message: result.error || "Push delivery failed." },
         { status: 502 }
       );
     }
@@ -41,7 +41,7 @@ export async function POST(request) {
   } catch (error) {
     console.error("[notifications/test] Error:", error);
     return NextResponse.json(
-      { code: "SERVER_ERROR", message: "Erreur lors de l'envoi du test." },
+      { code: "SERVER_ERROR", message: "Could not send the test push." },
       { status: 500 }
     );
   }

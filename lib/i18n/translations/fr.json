@@ -239,7 +239,7 @@
       "deliveryFee": "Frais de livraison",
       "total": "Total",
       "submit": "Envoyer la commande",
-      "submitting": "Envoi en cours...",
+      "submitting": "Commande en cours...",
       "back": "Modifier la commande",
       "close": "Fermer",
       "blocked": "Certains produits ne sont plus disponibles. Modifiez votre commande avant de continuer.",
@@ -284,13 +284,19 @@
         "phone": "Numéro de téléphone invalide.",
         "network": "Connexion impossible. Réessayez dans un instant.",
         "tooMany": "Trop de tentatives. Patientez un instant avant de réessayer.",
-        "generic": "Impossible de récupérer le statut pour le moment."
+        "generic": "Impossible de récupérer le statut pour le moment.",
+        "cancelFailed": "Impossible d'annuler la commande pour le moment."
       },
       "cancelOrder": "Annuler ma commande",
       "cancelConfirm": "Êtes-vous sûr de vouloir annuler votre commande ?",
       "cancelling": "Annulation en cours...",
       "cancelDisabled": "La préparation de la commande a déjà commencé. Annulation impossible.",
       "cancelSuccess": "Votre commande a été annulée avec succès."
+    },
+    "notifications": {
+      "label": "Notifications",
+      "enabledMsg": "Vous serez notifié à chaque changement !",
+      "disabledMsg": "Notifications désactivées."
     }
   },
   "Footer": {
@@ -561,7 +567,16 @@
       "statusUnavailable": "Statut indisponible",
       "emptyError": "Veuillez sélectionner au moins un article.",
       "addressRequired": "Veuillez renseigner l'adresse de livraison.",
-      "createError": "Erreur lors de la création de la commande."
+      "createError": "Erreur lors de la création de la commande.",
+      "printError": "Impression {ref} : {error}",
+      "autoPrintError": "Impression automatique {ref} : {error}",
+      "orderNotFound": "Commande introuvable",
+      "restaurantOpen": "Restaurant ouvert",
+      "restaurantClosed": "Restaurant fermé",
+      "restaurantTooltip": "{available}/{total} produits disponibles",
+      "restaurantOpenConfirm": "Ouvrir le restaurant ? Tous les produits redeviennent disponibles.",
+      "restaurantCloseConfirm": "Fermer le restaurant ? Tous les produits deviennent indisponibles et les clients ne pourront plus commander.",
+      "restaurantError": "Impossible de changer l'état du restaurant"
     },
     "history": {
       "title": "Historique des commandes",
@@ -908,7 +923,9 @@
       "statusInactive": "Désactivées",
       "disableBtn": "Désactiver",
       "enableBtn": "Activer les notifications",
-      "sendTestBtn": "Envoyer un test"
+      "sendTestBtn": "Envoyer un test",
+      "blockedTitle": "Permission bloquée",
+      "blockedHelp": "Autorisez les notifications pour ce site dans les paramètres de votre navigateur."
     },
     "gateLoading": "Vérification de l'accès...",
     "gateLogin": "Vous devez être connecté pour accéder à l'administration.",
@@ -1128,6 +1145,17 @@
     "clear": "Effacer",
     "preview": "Aperçu",
     "replace": "Remplacer",
-    "remove": "Retirer"
+    "remove": "Retirer",
+    "pushErrors": {
+      "DENIED": "Les notifications sont bloquées. Autorisez-les dans les paramètres du navigateur.",
+      "DISMISSED": "Autorisation des notifications non accordée.",
+      "UNSUPPORTED": "Les notifications ne sont pas prises en charge par ce navigateur.",
+      "NO_TOKEN": "Impossible d'activer les notifications sur cet appareil.",
+      "ORDER_NOT_FOUND": "Commande introuvable pour ce numéro de téléphone.",
+      "ORDER_PROOF_REQUIRED": "Commande introuvable pour ce numéro de téléphone.",
+      "UNAUTHORIZED": "Session administrateur requise.",
+      "RATE_LIMITED": "Trop de tentatives, patientez un instant.",
+      "UNKNOWN": "Impossible d'activer les notifications."
+    }
   }
 }

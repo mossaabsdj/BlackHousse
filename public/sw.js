@@ -32,6 +32,7 @@ function isNonCacheable(url) {
     path.startsWith("/login") ||
     path.includes("next-auth") ||
     path.includes("firebase-messaging-sw.js") ||
+    path.includes("sw-firebase-config.js") ||
     hostname.includes("firestore.googleapis.com") ||
     hostname.includes("firebase") ||
     hostname.includes("cloudinary.com") ||

@@ -6,8 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "postinstall": "prisma generate"
+    "lint": "eslint .",
+    "postinstall": "prisma generate",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/*.test.mjs\""
   },
   "dependencies": {
     "@headlessui/react": "^2.2.4",
@@ -41,7 +42,7 @@
     "firebase": "^13.0.0",
     "framer-motion": "^12.19.2",
     "lucide-react": "^0.511.0",
-    "next": "^16.4.2",
+    "next": "^16.5.1",
     "next-auth": "^4.24.11",
     "next-cloudinary": "^6.16.0",
     "nodemailer": "^7.0.13",
@@ -59,7 +60,7 @@
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
-    "eslint-config-next": "15.3.3",
+    "eslint-config-next": "^16.5.1",
     "prisma": "^6.8.2",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.4"

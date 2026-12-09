@@ -72,7 +72,9 @@ export default function OrderingPage() {
   }, [loadCatalog]);
 
   // Synchronize product availability in real-time across all connected users via Firebase
-  useRealtimeProducts((id, changes) => {
+  useRealtimeProducts((id, incoming) => {
+    // A deleted product arrives as null: treat it as no longer orderable
+    const changes = incoming ?? { isActive: false, available: false };
     setCatalog((prev) => {
       if (prev.status !== "ready") return prev;
       let hasChange = false;
@@ -489,7 +491,6 @@ useEffect(() => {
             municipalities={municipalities.list}
             municipalitiesLoading={municipalities.status === "loading"}
             initialCustomer={myOrders.customer}
-            canTrackAfter
             onClose={() => setCheckoutOpen(false)}
             onBackToCart={() => {
               setCheckoutOpen(false);
@@ -499,8 +500,17 @@ useEffect(() => {
             onCatalogStale={() => loadCatalog({ silent: true })}
             onPlaced={onPlaced}
             onTrack={(order, phone) => {
+              // Success: go to this order's tracking view (also kept in the URL,
+              // so a reload or a push notification lands on the same order).
               setCheckoutOpen(false);
-              setTrackOpen({ phone, autoSearch: true });
+              setTrackOpen({ phone, reference: order?.reference, autoSearch: true });
+              try {
+                if (order?.reference) {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set("track", order.reference);
+                  window.history.replaceState(null, "", url);
+                }
+              } catch {}
             }}
           />
         )}

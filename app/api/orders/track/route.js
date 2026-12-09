@@ -1,26 +1,29 @@
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-const prisma = new PrismaClient();
+import { prisma } from "@/lib/prisma";
 import { serializeTracking, ORDER_INCLUDE } from "@/lib/ordering/orders";
-import { canonicalPhone, clientIp, isValidPhone, rateLimit } from "@/lib/ordering/security";
+import { canonicalPhone, isValidPhone } from "@/lib/ordering/security";
+import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp } from "@/lib/client-ip";
+import { getDailyNumbers } from "@/lib/ordering/daily-number";
 
 export const dynamic = "force-dynamic";
 
 const WINDOW_MS = 10 * 60 * 1000;
-// Order tracking is strictly limited to orders created within the last 6 hours
+// Order tracking is limited to orders created within the last 6 hours
 const TRACK_WINDOW_HOURS = 6;
 
-const fail = (status, code, message) => NextResponse.json({ code, message }, { status });
+const fail = (status, code, message, extra = {}) =>
+  NextResponse.json({ code, message, ...extra }, { status });
 
 /**
- * Public order tracking endpoint.
- * Allows customers to track orders created within the last 6 hours (including active & cancelled orders).
- * Returns complete order details (items, options, pricing, status, and history).
+ * Public order tracking.
+ * The phone number used for the order is REQUIRED (a reference alone is not enough,
+ * so knowing a reference never reveals a customer's name, phone or address).
+ * An optional reference narrows the result to one order.
  */
 export async function POST(request) {
-  if (!rateLimit(`track:ip:${clientIp(request)}`, { limit: 30, windowMs: WINDOW_MS })) {
-    return fail(429, "RATE_LIMITED", "Too many requests");
-  }
+  const ipLimit = await rateLimit("track-ip", getClientIp(request), { limit: 60, windowMs: WINDOW_MS });
+  if (!ipLimit.success) return fail(429, "RATE_LIMITED", "Too many requests", { retryAfter: ipLimit.retryAfter });
 
   let body;
   try {
@@ -31,42 +34,34 @@ export async function POST(request) {
     return fail(400, "INVALID_JSON", "Invalid JSON");
   }
 
-  const rawRef = typeof body?.reference === "string" ? body.reference.trim() : null;
-  const rawPhone = body?.phone ? canonicalPhone(body.phone) : null;
+  const phone = canonicalPhone(body?.phone);
+  const reference = typeof body?.reference === "string" ? body.reference.trim().toUpperCase() : "";
 
-  if (!rawPhone && !rawRef) {
-    return fail(400, "INVALID_REQUEST", "Veuillez fournir un numéro de téléphone ou une référence de commande");
+  if (!isValidPhone(phone)) return fail(400, "INVALID_PHONE", "A valid phone number is required");
+
+  const phoneLimit = await rateLimit("track-phone", phone, { limit: 40, windowMs: WINDOW_MS });
+  if (!phoneLimit.success) {
+    return fail(429, "RATE_LIMITED", "Too many requests", { retryAfter: phoneLimit.retryAfter });
   }
 
-  if (rawPhone && !isValidPhone(rawPhone)) {
-    return fail(400, "INVALID_PHONE", "Numéro de téléphone invalide");
-  }
-
-  const rateKey = rawPhone ? `track:phone:${rawPhone}` : `track:ref:${rawRef}`;
-  if (!rateLimit(rateKey, { limit: 20, windowMs: WINDOW_MS })) {
-    return fail(429, "RATE_LIMITED", "Trop de requêtes, veuillez patienter un instant");
-  }
-
-  const sixHoursAgo = new Date(Date.now() - TRACK_WINDOW_HOURS * 60 * 60 * 1000);
-
-  // Filter criteria: Orders created within the last 6 hours.
-  // Active and Cancelled orders are returned (completed orders are excluded from active tracking).
-  const whereClause = {
-    createdAt: { gte: sixHoursAgo },
-    status: { notIn: ["COMPLETED"] },
-    ...(rawPhone ? { customerPhone: rawPhone } : {}),
-    ...(rawRef ? { reference: rawRef } : {}),
-  };
+  const since = new Date(Date.now() - TRACK_WINDOW_HOURS * 60 * 60 * 1000);
 
   const orders = await prisma.order.findMany({
-    where: whereClause,
+    where: {
+      createdAt: { gte: since },
+      status: { notIn: ["COMPLETED"] },
+      customerPhone: phone,
+      ...(reference ? { reference } : {}),
+    },
     include: ORDER_INCLUDE,
     orderBy: { createdAt: "desc" },
     take: 10,
   });
 
+  const numbers = await getDailyNumbers(prisma, orders).catch(() => new Map());
+
   return NextResponse.json(
-    { orders: orders.map(serializeTracking) },
+    { orders: orders.map((o) => serializeTracking({ ...o, dailyNumber: numbers.get(o.id) ?? null })) },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

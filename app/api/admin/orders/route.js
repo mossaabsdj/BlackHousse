@@ -4,6 +4,8 @@ import { admin, json, HttpError } from "@/lib/admin/http";
 import { ORDER_INCLUDE, STATUS_LABELS, getOrderStatusLabel } from "@/lib/ordering/orders";
 import { canonicalPhone, generateReference } from "@/lib/ordering/security";
 import { syncOrderCreated } from "@/lib/firebase-admin";
+import { getDailyNumber, getDailyNumbers } from "@/lib/ordering/daily-number";
+import { runAfterResponse } from "@/lib/after-response";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 20;
@@ -115,38 +117,8 @@ export const GET = admin(async ({ request }) => {
     };
   }
 
-  // Compute sequential daily numbering (nbr = 1 .. N, resets to 0/1 at midnight for each day)
-  const dailyNumberMap = new Map();
-  if (rows.length > 0) {
-    const dayKeys = [...new Set(rows.map((r) => r.createdAt.toISOString().slice(0, 10)))];
-    const dayRanges = dayKeys.map((k) => ({
-      gte: new Date(`${k}T00:00:00.000Z`),
-      lte: new Date(`${k}T23:59:59.999Z`),
-    }));
-
-    const dayOrders = await prisma.order.findMany({
-      where: {
-        OR: dayRanges.map((range) => ({
-          createdAt: { gte: range.gte, lte: range.lte },
-        })),
-      },
-      select: { id: true, createdAt: true },
-      orderBy: { createdAt: "asc" },
-    });
-
-    const groups = {};
-    for (const d of dayOrders) {
-      const k = d.createdAt.toISOString().slice(0, 10);
-      if (!groups[k]) groups[k] = [];
-      groups[k].push(d);
-    }
-
-    for (const k of Object.keys(groups)) {
-      groups[k].forEach((d, idx) => {
-        dailyNumberMap.set(d.id, idx + 1);
-      });
-    }
-  }
+  // "Order of the day" numbers, based on the restaurant's local day (not UTC)
+  const dailyNumberMap = await getDailyNumbers(prisma, rows);
 
   // Filter available statuses by scope for UI dropdowns
   let availableStatuses = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }));
@@ -157,7 +129,7 @@ export const GET = admin(async ({ request }) => {
   }
 
   return json({
-    items: rows.map((r) => toAdminOrder({ ...r, dailyNumber: dailyNumberMap.get(r.id) || 1 })),
+    items: rows.map((r) => toAdminOrder({ ...r, dailyNumber: dailyNumberMap.get(r.id) ?? null })),
     total,
     page,
     pageSize,
@@ -167,105 +139,72 @@ export const GET = admin(async ({ request }) => {
   });
 });
 
-// POST /api/admin/orders - Fast Order Creation for Admin/Cashier
+// POST /api/admin/orders - quick order typed in by staff (counter / phone order).
+// Deliberately simple: staff are trusted, so no option-rule checks, no idempotency
+// dance and NO admin notification (no push, no chime, no auto-print, no auto-confirm
+// on the other screens: they just refresh their list silently).
 export const POST = admin(async ({ body }) => {
-  const customerName = String(body?.customerName || "Client Comptoir").trim().slice(0, 80);
-  const rawPhone = String(body?.customerPhone || "").trim();
-  const customerPhone = rawPhone ? canonicalPhone(rawPhone) : "0550000000";
-  const fulfillment = body?.fulfillment === "DELIVERY" ? "DELIVERY" : "PICKUP";
-  const municipalityName = fulfillment === "DELIVERY" ? String(body?.municipalityName || "").trim() : null;
-  const address = fulfillment === "DELIVERY" ? String(body?.address || "").trim() : null;
-  const deliveryFee = fulfillment === "DELIVERY" ? Math.max(0, parseInt(body?.deliveryFee || "0", 10) || 0) : 0;
-  const notes = String(body?.notes || "").trim().slice(0, 300) || null;
-  const initialStatus = Object.keys(STATUS_LABELS).includes(body?.status) ? body.status : "CONFIRMED";
-
   const rawItems = Array.isArray(body?.items) ? body.items : [];
   if (rawItems.length === 0) {
-    throw new HttpError(422, "NO_ITEMS", "Veuillez sélectionner au moins un article.");
+    throw new HttpError(422, "NO_ITEMS", "Add at least one item.");
   }
 
-  const itemsData = [];
-  let subtotal = 0;
+  const text = (v, max) => String(v ?? "").trim().slice(0, max);
+  const int = (v) => Math.max(0, Math.round(Number(v) || 0));
 
-  for (const it of rawItems) {
-    const qty = Math.max(1, parseInt(it.quantity, 10) || 1);
-    const unitPrice = Math.max(0, parseInt(it.unitPrice, 10) || 0);
-    const lineTotal = unitPrice * qty;
-    subtotal += lineTotal;
+  const fulfillment = body?.fulfillment === "DELIVERY" ? "DELIVERY" : "PICKUP";
+  const isDelivery = fulfillment === "DELIVERY";
+  const deliveryFee = isDelivery ? int(body?.deliveryFee) : 0;
+  const status = Object.prototype.hasOwnProperty.call(STATUS_LABELS, body?.status) ? body.status : "CONFIRMED";
 
-    const optionsData = (Array.isArray(it.options) ? it.options : []).map((opt) => {
-      const name = typeof opt === "string" ? opt : opt.name || opt.optionName || "";
-      const price = typeof opt === "object" ? Number(opt.price || 0) : 0;
-      return {
-        groupName: opt.groupName || "Options",
-        optionName: name,
-        price,
-      };
-    }).filter((x) => x.optionName);
-
-    itemsData.push({
-      productId: it.productId || null,
-      productName: String(it.name || it.productName || "Article").trim(),
+  const items = rawItems.map((it) => {
+    const quantity = Math.max(1, int(it?.quantity) || 1);
+    const unitPrice = int(it?.unitPrice);
+    return {
+      productId: typeof it?.productId === "string" && it.productId ? it.productId : null,
+      productName: text(it?.name || it?.productName, 120) || "Article",
       unitPrice,
-      quantity: qty,
-      lineTotal,
-      options: { create: optionsData },
-    });
-  }
-
-  const total = subtotal + deliveryFee;
-
-  // Calculate today's daily sequential number
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const startOfDay = new Date(`${todayKey}T00:00:00.000Z`);
-  const endOfDay = new Date(`${todayKey}T23:59:59.999Z`);
-
-  const todayCount = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
+      quantity,
+      lineTotal: unitPrice * quantity,
+      options: {
+        create: (Array.isArray(it?.options) ? it.options : [])
+          .map((opt) => ({
+            groupName: text(typeof opt === "object" ? opt?.groupName : "", 80) || "Options",
+            optionName: text(typeof opt === "string" ? opt : opt?.name || opt?.optionName, 80),
+            price: typeof opt === "object" ? int(opt?.price) : 0,
+          }))
+          .filter((o) => o.optionName),
       },
-    },
+    };
   });
-  const dailyNumber = todayCount + 1;
 
-  const idempotencyKey = crypto.randomUUID();
-  const requestHash = crypto.randomUUID();
+  const subtotal = items.reduce((sum, it) => sum + it.lineTotal, 0);
 
   const order = await prisma.order.create({
     data: {
       reference: generateReference(),
-      status: initialStatus,
+      status,
       fulfillment,
-      customerName,
-      customerPhone,
-      municipalityName,
-      address,
-      notes,
+      customerName: text(body?.customerName, 80) || "Client",
+      customerPhone: canonicalPhone(text(body?.customerPhone, 20)),
+      municipalityName: isDelivery ? text(body?.municipalityName, 80) || null : null,
+      address: isDelivery ? text(body?.address, 300) || null : null,
+      notes: text(body?.notes, 300) || null,
       subtotal,
       deliveryFee,
-      total,
-      idempotencyKey,
-      requestHash,
-      items: {
-        create: itemsData,
-      },
-      history: {
-        create: {
-          status: initialStatus,
-        },
-      },
+      total: subtotal + deliveryFee,
+      idempotencyKey: crypto.randomUUID(),
+      requestHash: "admin-quick-order",
+      items: { create: items },
+      history: { create: { status } },
     },
     include: ORDER_INCLUDE,
   });
 
-  order.dailyNumber = dailyNumber;
+  order.dailyNumber = await getDailyNumber(prisma, order).catch(() => null);
 
-  // Real-time synchronization to Firebase
-  await syncOrderCreated(order).catch((err) =>
-    console.warn("[admin-orders] Firebase sync error:", err.message)
-  );
+  // Silent sync: other dashboards refresh, nobody is notified.
+  runAfterResponse("admin-order-sync", () => syncOrderCreated(order, { source: "admin" }));
 
   return json({ order: toAdminOrder(order) }, 201);
 });

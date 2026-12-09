@@ -153,6 +153,15 @@ export default function AdminDashboard() {
     signOut({ callbackUrl: "/Login" });
   };
 
+  // Deep link from push notifications: /Admin?tab=orders&ref=...
+  useEffect(() => {
+    try {
+      const wanted = new URLSearchParams(window.location.search).get("tab");
+      const known = ["orders", "history", "feedback", "finance", "expenses", "products", "options", "categories", "municipalities", "database"];
+      if (wanted && known.includes(wanted)) setTab(wanted);
+    } catch {}
+  }, []);
+
   useEffect(() => {
     api
       .get("/api/admin/me")
@@ -597,7 +606,11 @@ export default function AdminDashboard() {
 
         {/* Dynamic Tab Content View */}
         <div className="flex-1 px-4 sm:px-6 lg:px-2 py-2 max-w-7xl w-full mx-auto space-y-6">
-          {tab === "orders" && <OrdersPanel />}
+          {/* Always mounted: the real-time listener (chime, auto-print, auto-confirm)
+              must keep running while the admin is on another tab. */}
+          <div hidden={tab !== "orders"}>
+            <OrdersPanel />
+          </div>
           {tab === "history" && <OrdersHistoryPanel />}
           {tab === "feedback" && <FeedbackPanel />}
           {tab === "finance" && <FinancePanel onNavigateToExpenses={() => setTab("expenses")} />}

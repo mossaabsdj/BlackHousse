@@ -239,7 +239,7 @@
       "deliveryFee": "Delivery fee",
       "total": "Total",
       "submit": "Place Order",
-      "submitting": "Submitting order...",
+      "submitting": "Placing order...",
       "back": "Back to cart",
       "close": "Close",
       "blocked": "Some items are no longer available. Please review your cart before proceeding.",
@@ -284,13 +284,19 @@
         "phone": "Invalid phone number.",
         "network": "Connection failed. Please try again.",
         "tooMany": "Too many attempts. Please wait a moment.",
-        "generic": "Unable to retrieve order status at this time."
+        "generic": "Unable to retrieve order status at this time.",
+        "cancelFailed": "Could not cancel the order right now."
       },
       "cancelOrder": "Cancel my order",
       "cancelConfirm": "Are you sure you want to cancel your order?",
       "cancelling": "Cancelling...",
       "cancelDisabled": "Order preparation has already started and cannot be cancelled.",
       "cancelSuccess": "Your order has been successfully cancelled."
+    },
+    "notifications": {
+      "label": "Notifications",
+      "enabledMsg": "You will be notified of every change!",
+      "disabledMsg": "Notifications disabled."
     }
   },
   "Footer": {
@@ -561,7 +567,16 @@
       "statusUnavailable": "Status unavailable",
       "emptyError": "Please select at least one item.",
       "addressRequired": "Please enter the delivery address.",
-      "createError": "Error creating order."
+      "createError": "Error creating order.",
+      "printError": "Printing {ref}: {error}",
+      "autoPrintError": "Auto-print {ref}: {error}",
+      "orderNotFound": "Order not found",
+      "restaurantOpen": "Restaurant open",
+      "restaurantClosed": "Restaurant closed",
+      "restaurantTooltip": "{available}/{total} products available",
+      "restaurantOpenConfirm": "Open the restaurant? All products become available again.",
+      "restaurantCloseConfirm": "Close the restaurant? All products become unavailable and customers can no longer order.",
+      "restaurantError": "Could not change the restaurant status"
     },
     "history": {
       "title": "Order History",
@@ -908,7 +923,9 @@
       "statusInactive": "Disabled",
       "disableBtn": "Disable",
       "enableBtn": "Enable Notifications",
-      "sendTestBtn": "Send Test Notification"
+      "sendTestBtn": "Send Test Notification",
+      "blockedTitle": "Permission blocked",
+      "blockedHelp": "Allow notifications for this site in your browser settings."
     },
     "gateLoading": "Checking access permissions...",
     "gateLogin": "You must be logged in to access administration.",
@@ -1128,6 +1145,17 @@
     "clear": "Clear",
     "preview": "Preview",
     "replace": "Replace",
-    "remove": "Remove"
+    "remove": "Remove",
+    "pushErrors": {
+      "DENIED": "Notifications are blocked. Allow them in your browser settings.",
+      "DISMISSED": "Notification permission was not granted.",
+      "UNSUPPORTED": "Notifications are not supported on this browser.",
+      "NO_TOKEN": "Could not enable notifications on this device.",
+      "ORDER_NOT_FOUND": "Order not found for this phone number.",
+      "ORDER_PROOF_REQUIRED": "Order not found for this phone number.",
+      "UNAUTHORIZED": "Admin session required.",
+      "RATE_LIMITED": "Too many attempts, please wait a moment.",
+      "UNKNOWN": "Could not enable notifications."
+    }
   }
 }

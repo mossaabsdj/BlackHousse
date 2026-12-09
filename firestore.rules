@@ -2,36 +2,42 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Orders Collection
-    // Read: Allowed so customers can track their specific order in real time and admins can view orders.
-    // Write: Strictly FORBIDDEN from client SDKs. All order creation and status changes MUST go through
-    // the server API (POST /api/orders & PATCH /api/admin/orders/[reference]) where database consistency,
-    // idempotency, and admin authorization are enforced.
-    match /orders/{orderId} {
-      allow read: if true;
-      allow write: if false;
+    // Orders: public status documents used by the customer's live tracking.
+    // They contain NO personal data (no name / phone / address), and only a
+    // single document can be read when its reference is known: listing or
+    // querying the collection is denied, so orders cannot be enumerated.
+    // All writes go through the server (service account), never the browser.
+    match /orders/{reference} {
+      allow get: if true;
+      allow list, write: if false;
     }
 
-    // Products Collection
-    // Read: Allowed for all connected users so menu and product availability stays synchronized.
-    // Write: Strictly FORBIDDEN from client SDKs. Only the server (admin authenticated routes) can update products.
+    // Products: public menu availability / price changes.
     match /products/{productId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // Real-time Events Collection (new orders, status changes)
-    // Read: Allowed for listening to real-time notification broadcasts.
-    // Write: Strictly FORBIDDEN from client SDKs.
+    // Order events for the admin dashboard (new order / status change).
+    // Payloads hold only reference, order-of-the-day number, fulfillment, status.
+    // Limited queries only (the dashboard listens to the latest 30).
     match /events/{eventId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
       allow write: if false;
     }
 
-    // Default: Deny all other access
+    // Feedback events (public feedback wall + admin moderation).
+    // Payloads hold only id, rating and status.
+    match /feedback_events/{eventId} {
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
+      allow write: if false;
+    }
+
+    // Default: deny everything else
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
-

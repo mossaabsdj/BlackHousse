@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, Search, Trash2, Loader2 } from "lucide-react";
 import { api, useList } from "./adminApi";
 import { Badge, ErrorBox, Field, Modal, Toggle, btnDanger, btnGhost, btnPrimary, card, inputClass } from "./Ui";
@@ -34,9 +34,17 @@ export default function ProductsPanel() {
   const { t, formatPrice, isRTL } = useI18n();
   const products = useList("/api/admin/products");
 
-  // Keep admin products list in sync with real-time Firebase changes
+  // Keep admin products list in sync with real-time Firebase changes.
+  // Several changes in a burst -> one reload.
+  const reloadTimer = useRef(null);
+  const reloadProductsRef = useRef(products.reload);
+  useEffect(() => {
+    reloadProductsRef.current = products.reload;
+  }, [products.reload]);
+  useEffect(() => () => clearTimeout(reloadTimer.current), []);
   useRealtimeProducts(() => {
-    products.reload(true);
+    clearTimeout(reloadTimer.current);
+    reloadTimer.current = setTimeout(() => reloadProductsRef.current(true), 400);
   });
   const categories = useList("/api/admin/categories");
   const groups = useList("/api/admin/option-groups");

@@ -221,15 +221,65 @@ export async function fetchMunicipalities(signal) {
   }
 }
 
-export async function createOrder(payload, idempotencyKey) {
-  const d = await request(ENDPOINTS.createOrder, {
-    method: "POST",
-    body: payload,
-    headers: { "Idempotency-Key": idempotencyKey },
-  });
-  const order = normalizeOrder(d?.order ?? d);
-  if (!order?.reference) throw new ApiError("INVALID_RESPONSE", { code: "INVALID_RESPONSE" });
-  return order;
+/* ---------------------------- order creation ---------------------------- */
+
+const ORDER_REQUEST_TIMEOUT_MS = 20_000;
+const ORDER_NETWORK_RETRIES = 2; // safe: same Idempotency-Key -> never a second order
+const ORDER_BUSY_RETRIES = 6; // server says "this key is still being processed"
+
+// One request per Idempotency-Key, shared by every caller (double click, Enter
+// key, checkout closed and reopened...): they all get the SAME order back.
+const ordersInFlight = new Map();
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function postOrderWithRetries(payload, idempotencyKey) {
+  let networkRetries = 0;
+  let busyRetries = 0;
+
+  for (;;) {
+    try {
+      const d = await request(ENDPOINTS.createOrder, {
+        method: "POST",
+        body: payload,
+        headers: { "Idempotency-Key": idempotencyKey },
+        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout
+          ? AbortSignal.timeout(ORDER_REQUEST_TIMEOUT_MS)
+          : undefined,
+      });
+      const order = normalizeOrder(d?.order ?? d);
+      if (!order?.reference) throw new ApiError("INVALID_RESPONSE", { code: "INVALID_RESPONSE" });
+      return order;
+    } catch (e) {
+      // Lost connection / timeout: the server may already have saved the order.
+      // Retrying with the same key returns that order instead of creating another.
+      const network = e?.code === "NETWORK" || e?.name === "TimeoutError" || e?.name === "AbortError";
+      if (network && networkRetries < ORDER_NETWORK_RETRIES) {
+        networkRetries++;
+        await wait(1000 * networkRetries);
+        continue;
+      }
+      // Another request with this key is still running on the server: wait for it.
+      if (e?.code === "ORDER_PROCESSING" && busyRetries < ORDER_BUSY_RETRIES) {
+        busyRetries++;
+        await wait(Math.min(Number(e.retryAfter) || 1, 3) * 1000);
+        continue;
+      }
+      if (network) throw new ApiError("NETWORK", { code: "NETWORK" });
+      throw e;
+    }
+  }
+}
+
+export function createOrder(payload, idempotencyKey) {
+  if (!idempotencyKey) return Promise.reject(new ApiError("MISSING_KEY", { code: "MISSING_KEY" }));
+  if (!ordersInFlight.has(idempotencyKey)) {
+    ordersInFlight.set(
+      idempotencyKey,
+      postOrderWithRetries(payload, idempotencyKey).finally(() => ordersInFlight.delete(idempotencyKey))
+    );
+  }
+  return ordersInFlight.get(idempotencyKey);
 }
 
 export async function trackOrders({ phone, reference } = {}) {

@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Bell, BellRing, Loader2 } from "lucide-react";
 import { usePushNotifications } from "@/lib/Firebase";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { pushErrorMessage } from "@/app/component/pushErrorMessage";
 
 export default function CustomerNotificationButton({
   orderReference,
@@ -12,41 +13,30 @@ export default function CustomerNotificationButton({
   className = "",
 }) {
   const { t } = useI18n();
-  const { isSupported, isSubscribed, loading, error, subscribe, unsubscribe } =
-    usePushNotifications({
-      role: "CLIENT",
-      orderReference,
-      customerPhone,
-    });
+  const { isSupported, isSubscribed, loading, error, subscribe, unsubscribe } = usePushNotifications({
+    role: "CLIENT",
+    orderReference,
+    customerPhone,
+  });
 
   const [feedbackMsg, setFeedbackMsg] = useState("");
   const timer = useRef(null);
+  // One automatic attempt per order: a failed attempt must not retry in a loop.
+  const autoAttempted = useRef(null);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // Link the saved token to this order if permission is already granted
+  // Permission already granted -> link this device to the order once, silently.
   useEffect(() => {
-    if (!orderReference || !isSupported) return;
-    if (typeof window !== "undefined" && "Notification" in window) {
-      if (Notification.permission === "granted") {
-        const savedToken = localStorage.getItem("bh_fcm_token");
-        if (savedToken) {
-          fetch("/api/notifications/subscribe", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              token: savedToken,
-              role: "CLIENT",
-              orderReference,
-              customerPhone,
-            }),
-          }).catch(() => {});
-        } else if (alwaysActive && !isSubscribed && !loading) {
-          subscribe({ role: "CLIENT", orderReference, customerPhone }).catch(() => {});
-        }
-      }
-    }
-  }, [orderReference, customerPhone, isSupported, alwaysActive, isSubscribed, loading, subscribe]);
+    if (!orderReference || !customerPhone || !isSupported) return;
+    const key = `${orderReference}|${customerPhone}`;
+    if (autoAttempted.current === key) return;
+    if (typeof window === "undefined" || Notification.permission !== "granted") return;
+
+    autoAttempted.current = key;
+    // No prompt is shown (permission already granted); failures are not retried.
+    subscribe({ orderReference, customerPhone }).catch(() => {});
+  }, [orderReference, customerPhone, isSupported, subscribe]);
 
   if (!isSupported) return null;
 
@@ -62,19 +52,17 @@ export default function CustomerNotificationButton({
     if (isSubscribed) {
       if (alwaysActive) return;
       const res = await unsubscribe();
-      if (res?.success) {
-        flash(t("OrderingPage.notifications.disabledMsg", null, "Notifications désactivées."), 3000);
-      }
+      if (res?.success) flash(t("OrderingPage.notifications.disabledMsg", null, "Notifications disabled."), 3000);
     } else {
-      const res = await subscribe({ role: "CLIENT", orderReference, customerPhone });
+      const res = await subscribe({ orderReference, customerPhone });
       if (res?.success) {
-        flash(t("OrderingPage.notifications.enabledMsg", null, "Vous serez notifié à chaque changement !"), 3500);
+        flash(t("OrderingPage.notifications.enabledMsg", null, "You will be notified of every change!"), 3500);
       }
     }
   };
 
   const label = t("OrderingPage.notifications.label", null, "Notifications");
-  const message = error || feedbackMsg;
+  const message = pushErrorMessage(t, error) || feedbackMsg;
   const on = isSubscribed;
 
   return (
@@ -86,7 +74,7 @@ export default function CustomerNotificationButton({
         aria-label={label}
         onClick={handleToggle}
         disabled={loading || (alwaysActive && on)}
-        className={`inline-flex h-9 items-center gap-2 rounded-full border ps-3 pe-2 px-2 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-default ${
+        className={`inline-flex h-9 items-center gap-2 rounded-full border ps-3 pe-2 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:cursor-default ${
           on
             ? "border-emerald-300 bg-emerald-50 text-emerald-700"
             : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
@@ -100,8 +88,6 @@ export default function CustomerNotificationButton({
           <Bell className="h-4 w-4 text-orange-500" />
         )}
 
-
-        {/* Toggle switch */}
         <span
           aria-hidden="true"
           className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${
@@ -116,7 +102,6 @@ export default function CustomerNotificationButton({
         </span>
       </button>
 
-      {/* Floating feedback / error */}
       {message && (
         <p
           role={error ? "alert" : "status"}
