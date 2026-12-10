@@ -297,6 +297,10 @@
       "label": "الإشعارات",
       "enabledMsg": "سيتم إعلامك بكل تغيير!",
       "disabledMsg": "تم إيقاف الإشعارات."
+    },
+    "catalog": {
+      "searchPlaceholder": "ابحث عن طبق أو مشروب...",
+      "allCategories": "الكل"
     }
   },
   "Footer": {
@@ -500,7 +504,8 @@
       "options": "خيارات المكونات",
       "categories": "تصنيفات الوجبات",
       "municipalities": "مناطق التوصيل والرسوم",
-      "database": "النسخ الاحتياطي (JSON)"
+      "database": "النسخ الاحتياطي (JSON)",
+      "settings": "الإعدادات"
     },
     "orders": {
       "activeCount": "{count} نشط",
@@ -576,7 +581,26 @@
       "restaurantTooltip": "{available}/{total} منتجات متاحة",
       "restaurantOpenConfirm": "فتح المطعم؟ ستصبح جميع المنتجات متاحة من جديد.",
       "restaurantCloseConfirm": "إغلاق المطعم؟ ستصبح جميع المنتجات غير متاحة ولن يتمكن الزبائن من الطلب.",
-      "restaurantError": "تعذر تغيير حالة المطعم"
+      "restaurantError": "تعذر تغيير حالة المطعم",
+      "subtitle": "تابع كل طلب من التأكيد حتى التسليم، في الوقت الفعلي.",
+      "live": "مباشر",
+      "orderCreated": "تم إنشاء الطلب {ref}.",
+      "cancelledOrderAlert": "طلب ملغى",
+      "cancelModalTitle": "إلغاء الطلب",
+      "keepOrder": "الاحتفاظ بالطلب",
+      "confirmCancel": "إلغاء الطلب",
+      "cancelling": "جارٍ الإلغاء...",
+      "closeRestaurantTitle": "إغلاق المطعم؟",
+      "openRestaurantTitle": "فتح المطعم؟",
+      "closeRestaurantBtn": "إغلاق المطعم",
+      "openRestaurantBtn": "فتح المطعم",
+      "restaurantOpened": "المطعم مفتوح: المنتجات متوفرة من جديد.",
+      "restaurantClosedToast": "المطعم مغلق: لم يعد بإمكان الزبائن الطلب.",
+      "clickToDismissTitle": "انقر لإخفاء هذا الطلب الملغى من القائمة",
+      "badgeCancelled": "طلب ملغى",
+      "clickToDismiss": "انقر للإخفاء",
+      "cancelled": "ملغى",
+      "dismissFromList": "إخفاء من القائمة"
     },
     "history": {
       "title": "سجل الطلبات السابقة",
@@ -617,7 +641,17 @@
       "completionRate": "نسبة الإنجاز",
       "noOrdersFound": "لم يتم العثور على أي طلبات",
       "loading": "جاري تحميل سجل الطلبات...",
-      "dayOrderNum": "رقم {num} لهذا اليوم"
+      "dayOrderNum": "رقم {num} لهذا اليوم",
+      "statusChanged": "{ref} ← «{status}»",
+      "order": "الطلب",
+      "customer": "الزبون",
+      "type": "النوع",
+      "ofTotal": "من {count} طلب",
+      "noOrdersHint": "لا يوجد طلب مؤرشف يطابق الفلاتر المحددة.",
+      "changeStatus": "تغيير الحالة",
+      "callCustomer": "الاتصال بالزبون",
+      "address": "العنوان",
+      "deliveryFeeLabel": "رسوم التوصيل"
     },
     "finance": {
       "title": "المالية والمحاسبة",
@@ -716,7 +750,12 @@
       "descriptionPlaceholder": "مثال : شراء لحم مفروم من الجزار",
       "deleteModalTitle": "حذف المصروف",
       "deleteModalDesc": "هل أنت متأكد من رغبتك في حذف هذا المصروف؟ سيؤثر ذلك على السجلات والتقارير المالية.",
-      "deletePermanent": "حذف نهائياً"
+      "deletePermanent": "حذف نهائياً",
+      "amountDa": "المبلغ (د.ج)",
+      "amountInvalid": "أدخل مبلغًا أكبر من 0.",
+      "created": "تم تسجيل مصروف بقيمة {amount}.",
+      "updated": "تم تحديث المصروف.",
+      "deleted": "تم حذف المصروف."
     },
     "products": {
       "title": "إدارة أطباق القائمة",
@@ -754,7 +793,10 @@
       "formProductGroupsLegend": "مجموعات خيارات المنتج",
       "formProductGroupsHint": "المجموعات المحددة فقط هي التي ستظهر للعميل عند اختيار هذا المنتج (الحجم، الصلصات، الإضافات...).",
       "noGroupsYet": "لا توجد مجموعات خيارات بعد. يمكنك إنشاؤها من تبويب « الخيارات ».",
-      "invalidGroups": "مجموعات غير صالحة."
+      "invalidGroups": "مجموعات غير صالحة.",
+      "descriptionLabel": "الوصف",
+      "updateError": "تعذّر تحديث «{name}».",
+      "catalogLoadError": "تعذّر تحميل الكتالوج."
     },
     "options": {
       "title": "مجموعات الخيارات والإضافات",
@@ -798,7 +840,17 @@
       "optionNamePlaceholder": "الاسم",
       "optionPricePlaceholder": "السعر +",
       "addOptionBtn": "إضافة خيار",
-      "optionsNotice": "السعر = الإضافة بالدينار (0 = مجاني). الزر يحدد توفر الخيار في المخزون."
+      "optionsNotice": "السعر = الإضافة بالدينار (0 = مجاني). الزر يحدد توفر الخيار في المخزون.",
+      "updateError": "تعذّر تحديث الخيار «{name}».",
+      "singleChoice": "اختيار واحد",
+      "multipleChoices": "اختيار متعدد",
+      "singleShort": "اختيار واحد",
+      "multipleShort": "اختيار متعدد",
+      "max": "الحد الأقصى",
+      "atLeastOne": "أضف خيارًا واحدًا على الأقل.",
+      "fixOptions": "أكمل اسم كل خيار (يجب أن يكون السعر موجبًا).",
+      "searchPlaceholder": "ابحث عن مجموعة أو خيار...",
+      "emptyHint": "أنشئ مجموعة (مثل: الصلصات) ثم اربطها بمنتجاتك."
     },
     "availability": {
       "title": "إدارة توفر الأصناف والمخزون",
@@ -850,7 +902,9 @@
       "deleteCategoryDesc": "هل تريد حذف الفئة « {name} »؟",
       "deleteMunicipalityDesc": "هل تريد حذف « {name} »؟ ستحتفظ الطلبات القديمة بنسخة من اسم البلدية.",
       "deleteGenericDesc": "هل أنت متأكد من رغبتك في حذف هذا العنصر؟",
-      "tableHeaderVisible": "ظاهر"
+      "tableHeaderVisible": "ظاهر",
+      "category": "الفئة",
+      "municipality": "البلدية"
     },
     "database": {
       "title": "النسخ الاحتياطي واستعادة البيانات",
@@ -898,7 +952,11 @@
       "replaceWarningDesc": "طريقة « الاستبدال الشامل » ستقوم بمسح جميع الجداول الحالية (المنتجات، الخيارات، الفئات، المصاريف، والطلبات) واستبدالها بما يحتويه الملف {file}.",
       "replaceWarningTip": "يُنصح بشدة بتحميل نسخة احتياطية أولاً قبل تنفيذ هذا الإجراء.",
       "confirmReplace": "تأكيد واستبدال قاعدة البيانات",
-      "resyncSuccess": "تمت إعادة مزامنة المفاتيح والمتسلسلات بنجاح."
+      "resyncSuccess": "تمت إعادة مزامنة المفاتيح والمتسلسلات بنجاح.",
+      "exportDone": "تم تنزيل النسخة الاحتياطية.",
+      "importDone": "اكتمل الاستيراد.",
+      "exportShort": "تصدير (JSON)",
+      "noCollections": "لا يحتوي ملف JSON على أي مجموعة معروفة (منتجات، فئات، طلبات...)."
     },
     "notifications": {
       "title": "التنبيهات الصوتية والإشعارات",
@@ -970,7 +1028,12 @@
       "deleteModalDesc": "هل أنت متأكد من رغبتك في حذف هذا التقييم نهائياً؟ هذا الإجراء لا يمكن التراجع عنه.",
       "deletePermanent": "حذف نهائياً",
       "noComment": "لا يوجد تعليق مكتوب (تقييم بالنجوم فقط).",
-      "totalReviews": "{count} تقييم إجمالي"
+      "totalReviews": "{count} تقييم إجمالي",
+      "approvedToast": "تمت الموافقة على تقييم {name}: أصبح ظاهرًا على الموقع.",
+      "rejectedToast": "تم رفض تقييم {name}: أصبح مخفيًا.",
+      "deletedToast": "تم حذف التقييم.",
+      "ratingsCountShort": "{count} تقييم",
+      "rating": "التقييم"
     },
     "media": {
       "imageLabel": "صورة المنتج",
@@ -1034,7 +1097,71 @@
       "passwordLengthWarning": "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل للمستخدمين الجدد.",
       "phoneInvalid": "يجب أن يحتوي رقم الهاتف على أرقام فقط."
     },
-    "openMenu": "فتح القائمة"
+    "openMenu": "فتح القائمة",
+    "toggleSidebar": "إظهار / إخفاء القائمة (Ctrl+B)",
+    "settings": {
+      "title": "الإعدادات",
+      "subtitle": "خصّص مظهر وتفضيلات لوحة الإدارة على هذا الجهاز.",
+      "appearance": "المظهر",
+      "appearanceDesc": "اللون الرئيسي للأزرار والشارات والرسوم البيانية والقائمة الجانبية. يُحفظ على هذا الجهاز.",
+      "primaryColor": "اللون الرئيسي",
+      "themeSaved": "تم تطبيق سمة «{name}».",
+      "preview": "معاينة",
+      "previewPrimary": "إجراء رئيسي",
+      "previewSecondary": "ثانوي",
+      "previewBadge": "جديد",
+      "previewLink": "رابط",
+      "language": "اللغة",
+      "languageDesc": "لغة واجهة الإدارة والتذاكر.",
+      "themes": {
+        "orange": "برتقالي",
+        "green": "أخضر",
+        "blue": "أزرق",
+        "purple": "بنفسجي",
+        "cyan": "سماوي",
+        "red": "أحمر كاتشب",
+        "amber": "خردلي",
+        "brown": "شوكولاتة"
+      }
+    },
+    "ui": {
+      "moreActions": "إجراءات أخرى",
+      "showingRange": "{from}–{to} من {total}",
+      "rowsPerPage": "عدد الأسطر",
+      "pageOf": "الصفحة {page} / {pages}",
+      "noResults": "لا توجد نتائج",
+      "noResultsHint": "جرّب كلمة أخرى أو أعد ضبط الفلاتر.",
+      "resetFilters": "إعادة ضبط الفلاتر",
+      "emptyHint": "ابدأ بإضافة أول عنصر.",
+      "fieldRequired": "هذا الحقل إلزامي.",
+      "positiveNumber": "أدخل رقمًا موجبًا.",
+      "processing": "جارٍ المعالجة...",
+      "status": "الحالة",
+      "allStatuses": "كل الحالات",
+      "viewDetails": "عرض التفاصيل",
+      "created": "تمت إضافة «{name}».",
+      "updated": "تم تحديث «{name}».",
+      "deleted": "تم حذف «{name}».",
+      "nowAvailable": "«{name}» متوفر الآن.",
+      "nowUnavailable": "«{name}» غير متوفر الآن.",
+      "nowVisible": "«{name}» ظاهر الآن.",
+      "nowHidden": "«{name}» مخفي الآن.",
+      "markAvailable": "تعيين كمتوفر",
+      "markUnavailable": "تعيين كغير متوفر",
+      "hide": "إخفاء",
+      "show": "إظهار",
+      "statTotalProducts": "المنتجات",
+      "statAvailable": "معروضة للبيع",
+      "statUnavailable": "غير متوفرة",
+      "statHidden": "مخفية",
+      "searchByName": "ابحث بالاسم...",
+      "allVisibility": "كل حالات الظهور",
+      "visibleOnly": "ظاهرة",
+      "hiddenOnly": "مخفية",
+      "filters": "الفلاتر",
+      "reset": "إعادة تعيين",
+      "statTotal": "الإجمالي"
+    }
   },
   "Ticket": {
     "storeName": "BlackHousse ",

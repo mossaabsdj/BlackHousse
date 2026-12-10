@@ -146,7 +146,7 @@ export default function CloudinaryImagePicker({
         <button
           type="button"
           onClick={() => setShowManualUrl(!showManualUrl)}
-          className="text-xs text-orange-600 hover:text-orange-700 font-medium flex items-center gap-1 transition"
+          className="text-xs text-brand-700 hover:text-brand-700 font-medium flex items-center gap-1 transition"
         >
           <LinkIcon className="w-3 h-3" />
           {showManualUrl
@@ -191,7 +191,7 @@ export default function CloudinaryImagePicker({
                 <button
                   type="button"
                   onClick={() => setShowModal(true)}
-                  className="px-2.5 py-1 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 rounded-lg transition"
+                  className="px-2.5 py-1 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg transition"
                 >
                   {t("Admin.media.galleryTitle", {}, "Médiathèque Cloudinary")}
                 </button>
@@ -212,16 +212,16 @@ export default function CloudinaryImagePicker({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-white border border-dashed border-gray-300 hover:border-orange-500 hover:bg-orange-50/30 rounded-xl text-sm font-semibold text-gray-700 transition"
+              className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-white border border-dashed border-gray-300 hover:border-primary hover:bg-brand-50/30 rounded-xl text-sm font-semibold text-gray-700 transition"
             >
               {isUploading ? (
                 <>
-                  <Loader2 className="w-4 h-4 text-orange-600 animate-spin" />
+                  <Loader2 className="w-4 h-4 text-brand-700 animate-spin" />
                   <span>{t("Admin.media.uploadingCloud", {}, "Téléversement Cloudinary...")}</span>
                 </>
               ) : (
                 <>
-                  <UploadCloud className="w-4 h-4 text-orange-600" />
+                  <UploadCloud className="w-4 h-4 text-brand-700" />
                   <span>{t("Admin.media.uploadCloud", {}, "Téléverser sur Cloudinary")}</span>
                 </>
               )}
@@ -232,9 +232,9 @@ export default function CloudinaryImagePicker({
               type="button"
               onClick={() => setShowModal(true)}
               disabled={isUploading}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-200 hover:border-orange-500 hover:text-orange-600 rounded-xl text-sm font-semibold text-gray-700 transition shadow-xs"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-200 hover:border-primary hover:text-brand-700 rounded-xl text-sm font-semibold text-gray-700 transition shadow-xs"
             >
-              <ImageIcon className="w-4 h-4 text-orange-500" />
+              <ImageIcon className="w-4 h-4 text-brand-600" />
               <span>{t("Admin.media.chooseCloud", {}, "Choisir depuis Cloudinary")}</span>
             </button>
           </div>
@@ -279,7 +279,7 @@ export default function CloudinaryImagePicker({
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-bold">
+                <div className="w-8 h-8 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold">
                   <ImageIcon className="w-5 h-5" />
                 </div>
                 <div>
@@ -308,7 +308,7 @@ export default function CloudinaryImagePicker({
                 placeholder={t("Admin.media.searchImage", {}, "Rechercher une image...")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="flex-1 min-w-[200px] max-w-xs px-3 py-1.5 text-xs bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-500"
+                className="flex-1 min-w-[200px] max-w-xs px-3 py-1.5 text-xs bg-white border border-gray-300 rounded-xl outline-none focus:border-primary"
               />
 
               <div className="flex items-center gap-2">
@@ -318,7 +318,7 @@ export default function CloudinaryImagePicker({
                   disabled={loadingGallery}
                   className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center gap-1.5 transition"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingGallery ? "animate-spin text-orange-500" : ""}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingGallery ? "animate-spin text-brand-600" : ""}`} />
                   {t("Admin.media.refresh", {}, "Actualiser")}
                 </button>
 
@@ -326,7 +326,7 @@ export default function CloudinaryImagePicker({
                   type="button"
                   onClick={() => modalFileInputRef.current?.click()}
                   disabled={isUploading}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-xl flex items-center gap-1.5 transition shadow-xs"
+                  className="px-3 py-1.5 text-xs font-semibold text-primary-foreground bg-primary hover:bg-primary/90 rounded-xl flex items-center gap-1.5 transition shadow-xs"
                 >
                   {isUploading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -349,7 +349,7 @@ export default function CloudinaryImagePicker({
             <div className="flex-1 overflow-y-auto p-6 min-h-[300px]">
               {loadingGallery && (
                 <div className="h-60 flex flex-col items-center justify-center text-gray-400 gap-2">
-                  <Loader2 className="w-8 h-8 animate-spin text-orange-500" />
+                  <Loader2 className="w-8 h-8 animate-spin text-brand-600" />
                   <p className="text-sm">
                     {t("Admin.media.loadingGallery", {}, "Chargement des images depuis Cloudinary...")}
                   </p>
@@ -387,8 +387,8 @@ export default function CloudinaryImagePicker({
                         }}
                         className={`group relative rounded-2xl border overflow-hidden cursor-pointer bg-white transition hover:shadow-md ${
                           isSelected
-                            ? "border-orange-500 ring-2 ring-orange-500/20 shadow-md"
-                            : "border-gray-200 hover:border-orange-300"
+                            ? "border-primary ring-2 ring-brand-500/20 shadow-md"
+                            : "border-gray-200 hover:border-brand-300"
                         }`}
                       >
                         {/* Image Box */}
@@ -402,7 +402,7 @@ export default function CloudinaryImagePicker({
                           />
 
                           {isSelected && (
-                            <div className="absolute top-2 end-2 w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center shadow-md">
+                            <div className="absolute top-2 end-2 w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md">
                               <Check className="w-4 h-4" />
                             </div>
                           )}

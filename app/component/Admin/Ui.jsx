@@ -1,97 +1,142 @@
 "use client";
-import { useEffect } from "react";
-import { X } from "lucide-react";
+import { Children, cloneElement, isValidElement } from "react";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { cn } from "@/lib/utils";
+import { AdminDialog } from "./kit/FormDialog";
+import { ErrorState } from "./kit/States";
 
+/* ------------------------------------------------------------------ */
+/* Design tokens as class strings (kept for the components that build  */
+/* their own markup). Colours come from the theme (primary / brand-*). */
+/* ------------------------------------------------------------------ */
 export const inputClass =
-  "w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-orange-500 focus:ring-4 focus:ring-orange-500/20";
-const btn = "px-4 py-2 rounded-full text-sm font-bold transition disabled:opacity-60 disabled:cursor-not-allowed";
-export const btnPrimary = `${btn} bg-orange-500 text-white hover:bg-orange-600 shadow-md shadow-orange-500/30`;
-export const btnGhost = `${btn} bg-white border border-gray-300 text-gray-700 hover:border-orange-400 hover:text-orange-600`;
-export const btnDanger = `${btn} bg-white border border-gray-300 text-red-600 hover:border-red-400`;
-export const card = "rounded-3xl bg-white border border-gray-200 shadow-xl shadow-gray-300/60";
+  "w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-brand-500 focus:ring-3 focus:ring-brand-500/20 disabled:bg-gray-50 disabled:text-gray-500 aria-[invalid=true]:border-red-400 aria-[invalid=true]:focus:ring-red-500/20";
+const btn =
+  "inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-sm font-medium transition disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none whitespace-nowrap";
+export const btnPrimary = `${btn} bg-primary text-primary-foreground hover:bg-brand-700 shadow-sm`;
+export const btnGhost = `${btn} bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-gray-900 shadow-xs`;
+export const btnDanger = `${btn} bg-white border border-red-200 text-red-600 hover:bg-red-50`;
+export const card = "rounded-2xl bg-white border border-gray-200 shadow-sm";
 
-export function Modal({ title, onClose, footer, wide = false, children }) {
-  const { t } = useI18n();
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-
+/**
+ * Generic dialog (fixed header/footer, single scroll area, focus trap,
+ * background scroll lock, Escape to close). Built on the shared AdminDialog.
+ */
+export function Modal({ title, description, onClose, footer, wide = false, busy = false, children }) {
+  const size = typeof wide === "string" ? wide : wide ? "lg" : "md";
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm sm:p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    <AdminDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={title}
+      description={description}
+      size={size}
+      footer={footer}
+      busy={busy}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`flex flex-col w-full ${typeof wide === "string" ? wide : wide ? "sm:max-w-2xl" : "sm:max-w-lg"} max-h-[92vh] bg-white rounded-t-3xl sm:rounded-3xl border border-gray-200 shadow-2xl`}
-      >
-        <div className="flex items-center justify-between gap-4 px-6 pt-5 pb-4 border-b border-gray-100">
-          <h2 className="text-xl font-extrabold text-gray-900">{title}</h2>
-          <button type="button" onClick={onClose} aria-label={t("common.close", {}, "Fermer")} className="w-9 h-9 flex items-center justify-center rounded-full border border-gray-300 text-gray-600 hover:border-orange-400 hover:text-orange-600">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3">{footer}</div>}
-      </div>
-    </div>
+      {children}
+    </AdminDialog>
   );
 }
 
-export function Field({ label, error, hint, children }) {
+/**
+ * Form field: label, required marker, hint and the error right under the input.
+ * `optional` fields are rendered recessed (grey) until focused or filled.
+ */
+export function Field({ label, error, hint, required = false, optional = false, className, children }) {
   const { t } = useI18n();
+  const invalid = Boolean(error);
+
+  const enhanced = Children.map(children, (child) => {
+    if (!isValidElement(child) || !["input", "textarea", "select"].includes(child.type)) return child;
+    const extra = { "aria-invalid": invalid || undefined, "aria-required": required || undefined };
+    if (optional && child.type !== "select") {
+      extra.className = cn(child.props.className, "admin-optional");
+      // :placeholder-shown needs a placeholder to detect an empty field
+      if (!child.props.placeholder) extra.placeholder = " ";
+    }
+    return cloneElement(child, extra);
+  });
+
   return (
-    <label className="block space-y-1.5">
-      <span className="text-sm font-semibold text-gray-900">{label}</span>
-      {children}
+    <label className={cn("block space-y-1.5", className)}>
+      <span className="flex items-baseline gap-1 text-sm font-medium text-gray-900">
+        {label}
+        {required && (
+          <span className="text-red-600" aria-hidden="true">
+            *
+          </span>
+        )}
+        {optional && <span className="text-xs font-normal text-gray-400">({t("common.optional", {}, "Facultatif")})</span>}
+      </span>
+      {enhanced}
       {hint && !error && <span className="block text-xs text-gray-500">{hint}</span>}
-      {error && <span role="alert" className="block text-xs font-semibold text-red-600">{typeof error === "string" ? error : t("common.invalidValue", {}, "Valeur invalide ou manquante.")}</span>}
+      {error && (
+        <span role="alert" className="block text-xs font-medium text-red-600">
+          {typeof error === "string" ? error : t("common.invalidValue", {}, "Valeur invalide ou manquante.")}
+        </span>
+      )}
     </label>
   );
 }
 
-export function Toggle({ checked, onChange, label, disabled = false }) {
+/** Switch (on = theme colour). */
+export function Toggle({ checked, onChange, label, disabled = false, size = "md" }) {
+  const sm = size === "sm";
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      title={label}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 flex-none items-center rounded-full transition-colors duration-200 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed ${
-        checked ? "bg-orange-500" : "bg-gray-300"
-      }`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange(!checked);
+      }}
+      className={cn(
+        "relative inline-flex flex-none items-center rounded-full transition-colors duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
+        sm ? "h-5 w-9" : "h-6 w-11",
+        checked ? "bg-primary" : "bg-gray-300"
+      )}
     >
       <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all duration-200 ${
-          checked ? "start-[22px]" : "start-0.5"
-        }`}
+        className={cn(
+          "absolute top-0.5 rounded-full bg-white shadow transition-all duration-200",
+          sm ? "size-4" : "size-5",
+          checked ? (sm ? "start-[18px]" : "start-[22px]") : "start-0.5"
+        )}
       />
     </button>
   );
 }
 
-export const Badge = ({ children, tone = "gray" }) => (
-  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${tone === "orange" ? "bg-orange-50 border-orange-200 text-orange-700" : "bg-white border-gray-300 text-gray-600"}`}>{children}</span>
+/* Status badges: one palette for the whole admin. */
+const BADGE_TONES = {
+  neutral: "bg-gray-100 text-gray-700 ring-gray-200",
+  gray: "bg-gray-100 text-gray-700 ring-gray-200",
+  brand: "bg-brand-50 text-brand-700 ring-brand-200",
+  orange: "bg-brand-50 text-brand-700 ring-brand-200",
+  success: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  warning: "bg-amber-50 text-amber-800 ring-amber-200",
+  danger: "bg-red-50 text-red-700 ring-red-200",
+  info: "bg-sky-50 text-sky-700 ring-sky-200",
+  blue: "bg-sky-50 text-sky-700 ring-sky-200",
+};
+
+export const Badge = ({ children, tone = "neutral", icon: Icon, className }) => (
+  <span
+    className={cn(
+      "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset",
+      BADGE_TONES[tone] || BADGE_TONES.neutral,
+      className
+    )}
+  >
+    {Icon && <Icon className="size-3" aria-hidden="true" />}
+    {children}
+  </span>
 );
 
-export const ErrorBox = ({ message, onRetry }) => {
-  const { t } = useI18n();
-  return (
-    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 flex items-center justify-between gap-3">
-      <span>{message}</span>
-      {onRetry && <button type="button" onClick={onRetry} className="underline">{t("common.retry", {}, "Réessayer")}</button>}
-    </div>
-  );
-};
+/** Inline loading error with retry (kept for compatibility, uses ErrorState). */
+export const ErrorBox = ({ message, onRetry }) => <ErrorState message={message} onRetry={onRetry} />;

@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { createPortal } from "react-dom";
 import {
   RefreshCw,
   Search,
   Bell,
   CheckCircle2,
-  Radio,
   X,
   Volume2,
   Plus,
@@ -25,24 +23,31 @@ import {
   XCircle,
   Power,
   Loader2,
+  ShoppingBag,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, formatDate, formatPrice, useList } from "./adminApi";
-import { ErrorBox, btnGhost, btnPrimary, card, inputClass } from "./Ui";
+import { card } from "./Ui";
+import {
+  PageShell,
+  PageHeader,
+  SearchInput,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  TablePagination,
+  Surface,
+  CardsSkeleton,
+  notify,
+} from "./kit";
+import { cn } from "@/lib/utils";
 import { useRealtimeAdminOrders } from "@/lib/Firebase";
 import { DASHBOARD } from "@/lib/realtime/config";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import QuickOrderModal from "./QuickOrderModal";
 import AvailabilityModal from "./AvailabilityModal";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   printOrderTicket,
   claimPrint,
@@ -264,10 +269,10 @@ const DEFAULT_COLUMNS = [
     title: "À Confirmer / En attente",
     short: "Commandes",
     icon: ClipboardCheck,
-    border: "border-orange-200",
-    head: "bg-orange-50 text-orange-700 border-orange-200",
-    count: "bg-orange-500 text-white",
-    btn: "bg-orange-500 hover:bg-orange-600 shadow-orange-500/25",
+    border: "border-brand-200",
+    head: "bg-brand-50 text-brand-700 border-brand-200",
+    count: "bg-primary text-primary-foreground",
+    btn: "bg-primary hover:bg-primary/90 shadow-black/5",
     empty: "Aucune nouvelle commande",
   },
   {
@@ -353,7 +358,7 @@ function OrderCard({
         isCancelled
           ? "opacity-65 grayscale hover:grayscale-0 hover:opacity-90 bg-zinc-100/90 dark:bg-zinc-800/80 border-2 border-dashed border-red-300 dark:border-red-900/60 shadow-xs hover:shadow-md cursor-pointer select-none group relative"
           : isNew
-          ? "ring-2 ring-orange-400 hover:shadow-md"
+          ? "ring-2 ring-brand-400 hover:shadow-md"
           : "hover:shadow-md"
       }`}
       title={isCancelled ? t("Admin.orders.clickToDismissTitle", {}, "Cliquer pour masquer cette commande annulée de la liste") : undefined}
@@ -379,8 +384,8 @@ function OrderCard({
             <span
               className={`flex items-center justify-center min-w-9 h-9 px-2.5 rounded-xl font-black text-base shadow-sm ${
                 isCancelled
-                  ? "bg-gray-400 text-white"
-                  : "bg-gradient-to-br from-orange-500 to-orange-600 text-white"
+                  ? "bg-gray-400 text-primary-foreground"
+                  : "bg-primary text-primary-foreground"
               }`}
               title={t("Admin.orders.orderNumberDay", { num: order.dailyNumber }, `Commande numéro ${order.dailyNumber} de la journée`)}
             >
@@ -428,7 +433,7 @@ function OrderCard({
               )}
 
               {norm(order.status) === "CONFIRMED" && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800 border border-orange-300">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-100 text-brand-800 border border-brand-300">
                   {t("Admin.orders.badgeAwaitingPrep", {}, "En attente prépa")}
                 </span>
               )}
@@ -450,7 +455,7 @@ function OrderCard({
           <a
             href={`tel:${order.customerPhone}`}
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1.5 text-orange-600 font-semibold text-xs ms-auto"
+            className="inline-flex items-center gap-1.5 text-brand-700 font-semibold text-xs ms-auto"
           >
             <Phone className="w-3 h-3" />
             <span dir="ltr">{order.customerPhone}</span>
@@ -486,7 +491,7 @@ function OrderCard({
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="text-xs font-bold text-orange-600 hover:underline"
+              className="text-xs font-bold text-brand-700 hover:underline"
             >
               {t("Admin.orders.moreItems", { count: hiddenCount }, `+ ${hiddenCount} autre${hiddenCount > 1 ? "s" : ""} article${hiddenCount > 1 ? "s" : ""}`)}
             </button>
@@ -545,7 +550,7 @@ function OrderCard({
             onClick={() => onAdvance(order)}
             disabled={busy || !action.next}
             title={!action.next ? t("Admin.orders.statusUnavailable", {}, "Statut indisponible") : undefined}
-            className={`flex-1 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold text-white shadow-md transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed ${accent}`}
+            className={`flex-1 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold shadow-sm transition active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed ${accent}`}
           >
             {busy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ActionIcon className="w-4 h-4" />}
             {action.label}
@@ -594,14 +599,15 @@ export default function OrdersPanel() {
   const { t, isRTL } = useI18n();
   const [q, setQ] = useState("");
   const [qDebounced, setQDebounced] = useState("");
-  const [type, setType] = useState("");
   const [page, setPage] = useState(1);
-  const [actionError, setActionError] = useState("");
+  // Errors are reported as toasts (shared notification system)
+  const setActionError = useCallback((msg) => {
+    if (msg) notify.error(msg);
+  }, []);
   const [saving, setSaving] = useState({});
   const [overrides, setOverrides] = useState({});
   const [newRefs, setNewRefs] = useState([]);
   const [notification, setNotification] = useState(null);
-  const [lastAction, setLastAction] = useState(null);
   const [quickOrderOpen, setQuickOrderOpen] = useState(false);
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const [mobileCol, setMobileCol] = useState("confirmed");
@@ -615,7 +621,7 @@ export default function OrdersPanel() {
   const inFlight = useRef(new Set());
   const [dismissedCancelled, setDismissedCancelled] = useState(() => loadDismissedCancelled());
   const [orderToCancel, setOrderToCancel] = useState(null);
-  const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [restaurantConfirm, setRestaurantConfirm] = useState(false);
 
   const dismissCancelledOrder = useCallback((reference) => {
     if (!reference) return;
@@ -634,10 +640,10 @@ export default function OrdersPanel() {
         title: t("Admin.orders.colConfirmedFull", {}, "À Confirmer / En attente"),
         short: t("Admin.orders.colConfirmed", {}, "Commandes"),
         icon: ClipboardCheck,
-        border: "border-orange-200",
-        head: "bg-orange-50 text-orange-700 border-orange-200",
-        count: "bg-orange-500 text-white",
-        btn: "bg-orange-500 hover:bg-orange-600 shadow-orange-500/25",
+        border: "border-brand-200",
+        head: "bg-brand-50 text-brand-800 border-brand-200",
+        count: "bg-primary text-primary-foreground",
+        btn: "bg-primary text-primary-foreground hover:bg-primary/90",
         empty: t("Admin.orders.emptyConfirmed", {}, "Aucune nouvelle commande"),
       },
       {
@@ -648,7 +654,7 @@ export default function OrdersPanel() {
         border: "border-amber-200",
         head: "bg-amber-50 text-amber-700 border-amber-200",
         count: "bg-amber-500 text-white",
-        btn: "bg-amber-500 hover:bg-amber-600 shadow-amber-500/25",
+        btn: "bg-amber-500 text-amber-950 hover:bg-amber-400",
         empty: t("Admin.orders.emptyPreparing", {}, "Rien en préparation"),
       },
       {
@@ -658,8 +664,8 @@ export default function OrdersPanel() {
         icon: PackageCheck,
         border: "border-emerald-200",
         head: "bg-emerald-50 text-emerald-700 border-emerald-200",
-        count: "bg-emerald-500 text-white",
-        btn: "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25",
+        count: "bg-emerald-600 text-white",
+        btn: "bg-emerald-600 text-white hover:bg-emerald-700",
         empty: t("Admin.orders.emptyReady", {}, "Aucune commande prête"),
       },
     ],
@@ -699,19 +705,24 @@ export default function OrdersPanel() {
     loadRestaurant();
   }, [loadRestaurant]);
 
-  const toggleRestaurant = async () => {
+  const toggleRestaurant = () => {
     if (!restaurant || restaurantBusy) return;
+    setRestaurantConfirm(true);
+  };
+
+  /** Runs from the ConfirmDialog: throws on failure so the dialog stays open. */
+  const applyRestaurant = async () => {
     const open = !restaurant.open;
-    const msg = open
-      ? t("Admin.orders.restaurantOpenConfirm", {}, "Ouvrir le restaurant ? Tous les produits redeviennent disponibles.")
-      : t("Admin.orders.restaurantCloseConfirm", {}, "Fermer le restaurant ? Tous les produits deviennent indisponibles et les clients ne pourront plus commander.");
-    if (!window.confirm(msg)) return;
     setRestaurantBusy(true);
-    setActionError("");
     try {
       setRestaurant(await api.post("/api/admin/products/availability", { available: open }));
+      notify.success(
+        open
+          ? t("Admin.orders.restaurantOpened", {}, "Restaurant ouvert : les produits sont de nouveau disponibles.")
+          : t("Admin.orders.restaurantClosedToast", {}, "Restaurant fermé : les clients ne peuvent plus commander.")
+      );
     } catch (e) {
-      setActionError(e.message || t("Admin.orders.restaurantError", {}, "Impossible de changer l'état du restaurant"));
+      throw new Error(e.message || t("Admin.orders.restaurantError", {}, "Impossible de changer l'état du restaurant"));
     } finally {
       setRestaurantBusy(false);
     }
@@ -765,7 +776,6 @@ export default function OrdersPanel() {
     const ref = order.reference;
     if (printing[ref]) return;
     setPrinting((p) => ({ ...p, [ref]: true }));
-    setActionError("");
 
     const stopSpinner = () =>
       setPrinting((p) => {
@@ -886,13 +896,6 @@ export default function OrdersPanel() {
     return () => clearTimeout(timer);
   }, [notification]);
 
-  // La barre « Revenir en arrière » disparaît après 10 secondes
-  useEffect(() => {
-    if (!lastAction) return;
-    const timer = setTimeout(() => setLastAction(null), 10000);
-    return () => clearTimeout(timer);
-  }, [lastAction]);
-
   // Fallback background polling only if Firebase is not connected
   useEffect(() => {
     if (connected) return;
@@ -915,6 +918,56 @@ export default function OrdersPanel() {
     ? orders.find((o) => o.reference === notification.reference) ?? null
     : null;
 
+  // Real-time alert as a shared (sonner) toast: shown at once, then completed
+  // a single time with the customer name / total when the list has reloaded.
+  const toastStateRef = useRef({});
+  useEffect(() => {
+    if (!notification) return;
+    const isCancel = notification.type === "ORDER_CANCELLED";
+    const id = `order-${notification.type}-${notification.reference}`;
+    const state = toastStateRef.current[id] || {};
+    const detailed = Boolean(notificationOrder);
+    if (state.dismissed || (state.shown && (!detailed || state.detailed))) return;
+    toastStateRef.current[id] = { shown: true, detailed };
+
+    const num = notificationOrder?.dailyNumber ?? notification.dailyNumber;
+    const title = `${isCancel ? t("Admin.orders.cancelledOrderAlert", {}, "Commande annulée") : t("Admin.orders.newOrderAlert", {}, "Nouvelle commande")}${num ? ` #${num}` : ""}`;
+    const description = [
+      notification.reference,
+      notificationOrder?.customerName,
+      notificationOrder?.total ? formatPrice(notificationOrder.total) : null,
+      formatDate(notification.at, { hour: "2-digit", minute: "2-digit" }),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const onDismiss = () => {
+      toastStateRef.current[id] = { ...toastStateRef.current[id], dismissed: true };
+    };
+    if (isCancel) {
+      notify.error(title, { id, description, duration: DASHBOARD.toastMs, icon: <XCircle className="size-4" />, onDismiss, onAutoClose: onDismiss });
+    } else {
+      notify.message(title, {
+        id,
+        description,
+        duration: DASHBOARD.toastMs,
+        icon: <Bell className="size-4 text-brand-600" />,
+        onDismiss,
+        onAutoClose: onDismiss,
+        action: {
+          label: (
+            <span className="inline-flex items-center gap-1">
+              <Volume2 className="size-3.5" /> {t("Admin.orders.replaySound", {}, "Rejouer le son")}
+            </span>
+          ),
+          onClick: (e) => {
+            e.preventDefault(); // keep the toast open
+            playOrderChime();
+          },
+        },
+      });
+    }
+  }, [notification, notificationOrder, t]);
+
   // Répartition en 3 colonnes, les plus anciennes en premier (commandes annulées affichées jusqu'au clic)
   const grouped = useMemo(() => {
     const g = { confirmed: [], preparing: [], ready: [] };
@@ -922,8 +975,6 @@ export default function OrdersPanel() {
       if (COMPLETED_STATUSES.includes(norm(o.status))) continue;
       const isCancelled = norm(o.status) === "CANCELLED";
       if (isCancelled && dismissedCancelled.has(o.reference)) continue;
-      if (type === "delivery" && o.fulfillment !== "delivery") continue;
-      if (type === "pickup" && o.fulfillment === "delivery") continue;
       g[columnOf(o)].push(o);
     }
     for (const k of Object.keys(g)) {
@@ -936,7 +987,24 @@ export default function OrdersPanel() {
       });
     }
     return g;
-  }, [orders, type, dismissedCancelled]);
+  }, [orders, dismissedCancelled]);
+
+  /** Toast « Revenir en arrière » (10 s) : annule le dernier changement (ne restaure jamais une commande annulée) */
+  const applyStatusRef = useRef(null);
+  const showUndoToast = ({ order, from, to, label }) => {
+    const who = order.dailyNumber != null ? `#${order.dailyNumber}` : order.reference;
+    notify.success(`${who} → ${label}`, {
+      id: "orders-undo",
+      duration: 10000,
+      action: {
+        label: t("Admin.orders.undoStep", {}, "Revenir en arrière"),
+        onClick: () => {
+          if (norm(to) === "CANCELLED" || norm(from) === "CANCELLED" || norm(order?.status) === "CANCELLED") return;
+          applyStatusRef.current?.({ ...order, status: to }, from, { track: false });
+        },
+      },
+    });
+  };
 
   /** Applique un statut avec protection anti-doublon et retour arrière en cas d'erreur */
   const applyStatus = async (order, next, { track = true } = {}) => {
@@ -954,7 +1022,6 @@ export default function OrdersPanel() {
     inFlight.current.add(ref);
     setSaving((s) => ({ ...s, [ref]: true }));
     setOverrides((o) => ({ ...o, [ref]: next }));
-    setActionError("");
     try {
       await api.patch(`/api/admin/orders/${ref}`, {
         status: next,
@@ -963,9 +1030,7 @@ export default function OrdersPanel() {
       await reload(true);
       // Mémorise le changement pour « Revenir en arrière » UNIQUEMENT si aucun statut n'est CANCELLED
       if (track && norm(next) !== "CANCELLED" && norm(from) !== "CANCELLED") {
-        setLastAction({ order, from, to: next, label });
-      } else {
-        setLastAction(null);
+        showUndoToast({ order, from, to: next, label });
       }
     } catch (err) {
       setActionError(`${ref} → « ${label} » : ${err.message}`);
@@ -982,6 +1047,10 @@ export default function OrdersPanel() {
       inFlight.current.delete(ref);
     }
   };
+
+  useEffect(() => {
+    applyStatusRef.current = applyStatus;
+  });
 
   /** Confirmation automatique d'une commande (PENDING -> CONFIRMED) */
   const autoConfirmOrder = async (orderOrRef) => {
@@ -1026,17 +1095,6 @@ export default function OrdersPanel() {
   /** Bouton « Retour » d'une carte : revient à l'étape précédente */
   const undo = (order) => applyStatus(order, getPrev(order, allStatuses));
 
-  /** Barre « Revenir en arrière » : annule le dernier changement (ne restaure jamais une commande annulée) */
-  const undoLast = () => {
-    if (!lastAction) return;
-    const { order, from, to } = lastAction;
-    setLastAction(null);
-    if (norm(to) === "CANCELLED" || norm(from) === "CANCELLED" || norm(order?.status) === "CANCELLED") {
-      return;
-    }
-    applyStatus({ ...order, status: to }, from, { track: false });
-  };
-
   const cancelOrder = (order) => {
     // L'annulation n'est possible que dans la colonne « Confirmée » et si pas déjà annulée
     if (columnOf(order) !== "confirmed" || inFlight.current.has(order.reference) || norm(order.status) === "CANCELLED") return;
@@ -1044,131 +1102,13 @@ export default function OrdersPanel() {
   };
 
   const handleConfirmCancelOrder = async () => {
-    if (!orderToCancel || cancellingOrder) return;
-    const order = orderToCancel;
-    setCancellingOrder(true);
-    try {
-      await applyStatus(order, pickStatus("cancelled", allStatuses) ?? "CANCELLED");
-      setOrderToCancel(null);
-    } finally {
-      setCancellingOrder(false);
-    }
+    if (!orderToCancel) return;
+    await applyStatus(orderToCancel, pickStatus("cancelled", allStatuses) ?? "CANCELLED");
+    setOrderToCancel(null);
   };
 
   return (
-    <section className="space-y-3">
-      {/* Real-time toast, rendered on <body> so it shows on every dashboard tab */}
-      {notification && typeof document !== "undefined" && createPortal(
-        <div
-          role="alert"
-          className={`fixed top-4 end-4 z-[60] w-[calc(100vw-2rem)] max-w-xs overflow-hidden rounded-2xl text-white shadow-xl ring-1 animate-in fade-in duration-300 ${
-            notification.type === "ORDER_CANCELLED"
-              ? "bg-gradient-to-r from-red-600 to-rose-500 shadow-red-500/25 ring-red-400/40"
-              : "bg-gradient-to-r from-orange-600 to-amber-500 shadow-orange-500/25 ring-orange-400/40"
-          }`}
-        >
-          <div className="flex items-start gap-3 p-3">
-            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center flex-none ring-1 ring-white/30">
-              {notification.type === "ORDER_CANCELLED" ? (
-                <XCircle className="w-4 h-4" />
-              ) : (
-                <Bell className="w-4 h-4 animate-bounce" />
-              )}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-black uppercase tracking-wider text-orange-100">
-                {notification.type === "ORDER_CANCELLED"
-                  ? t("Admin.orders.cancelledOrderAlert", {}, "Commande annulée")
-                  : t("Admin.orders.newOrderAlert", {}, "Nouvelle commande")}{" "}
-                · {formatDate(notification.at, { hour: "2-digit", minute: "2-digit" })}
-              </p>
-              <p className="font-extrabold text-sm truncate">
-                {(notificationOrder?.dailyNumber ?? notification.dailyNumber)
-                  ? `#${notificationOrder?.dailyNumber ?? notification.dailyNumber} · `
-                  : ""}
-                <span className="font-mono">{notification.reference}</span>
-              </p>
-              {notificationOrder && (
-                <p className="text-xs text-orange-50 truncate">
-                  {notificationOrder.customerName}
-                  {notificationOrder.customerName && notificationOrder.total ? " · " : ""}
-                  {notificationOrder.total ? (
-                    <strong className="text-white">{formatPrice(notificationOrder.total)}</strong>
-                  ) : null}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center gap-0.5 flex-none">
-              {notification.type !== "ORDER_CANCELLED" && (
-                <button
-                  type="button"
-                  onClick={() => playOrderChime()}
-                  title={t("Admin.orders.replaySound", {}, "Rejouer le son")}
-                  aria-label={t("Admin.orders.replaySound", {}, "Rejouer le son")}
-                  className="p-1.5 rounded-lg hover:bg-white/20 transition"
-                >
-                  <Volume2 className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setNotification(null)}
-                title={t("Admin.orders.closeNotification", {}, "Fermer la notification")}
-                aria-label={t("Admin.orders.closeNotification", {}, "Fermer la notification")}
-                className="p-1.5 rounded-lg hover:bg-white/20 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Barre de temps (5 s) */}
-          <div className="h-0.5 bg-white/20">
-            <div
-              className="h-full bg-white/80 origin-left"
-              style={{ animation: `toast-progress ${DASHBOARD.toastMs}ms linear forwards` }}
-            />
-          </div>
-          <style>{`@keyframes toast-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }`}</style>
-        </div>,
-        document.body
-      )}
-
-      {/* Barre « Revenir en arrière » après un changement de statut */}
-      {lastAction && (
-        <div
-          role="status"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100vw-2rem)] max-w-sm flex items-center gap-3 rounded-2xl bg-gray-900 text-white px-4 py-2.5 shadow-xl animate-in fade-in slide-in-from-bottom-4 duration-200"
-        >
-          <p className="flex-1 min-w-0 text-sm truncate">
-            <span className="font-bold">
-              {lastAction.order.dailyNumber != null
-                ? `#${lastAction.order.dailyNumber}`
-                : lastAction.order.reference}
-            </span>{" "}
-            → {lastAction.label}
-          </p>
-          <button
-            type="button"
-            onClick={undoLast}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold transition whitespace-nowrap"
-          >
-            <Undo2 className="w-3.5 h-3.5 rtl-flip" />
-            {t("Admin.orders.undoStep", {}, "Revenir en arrière")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setLastAction(null)}
-            aria-label={t("common.close", {}, "Fermer")}
-            className="p-1 rounded-lg hover:bg-white/15 transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
+    <PageShell>
       {/* Quick Order Modal */}
       {quickOrderOpen && (
         <QuickOrderModal
@@ -1177,6 +1117,7 @@ export default function OrdersPanel() {
             // Staff order: no chime / alert. Just refresh, highlight and print the ticket.
             reload(true);
             markNew(newOrder.reference);
+            notify.success(t("Admin.orders.orderCreated", { ref: newOrder.reference }, `Commande ${newOrder.reference} créée.`));
             if (autoPrintRef.current && claimPrint(newOrder.reference)) {
               printOrderTicket(newOrder, { formatPrice }).catch((err) => {
                 releasePrint(newOrder.reference);
@@ -1192,212 +1133,123 @@ export default function OrdersPanel() {
         <AvailabilityModal onClose={() => { setAvailabilityOpen(false); loadRestaurant(); }} />
       )}
 
-      {/* Barre unique : état, recherche, impression auto, actions */}
-      <div className="flex flex-wrap items-center gap-2">
-      
-        {connected ? (
-          <span
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
-            title={t("Admin.orders.firebaseConnected", {}, "Synchronisation temps réel Firebase active")}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          </span>
-        ) : (
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap">
-            <Radio className="w-3 h-3 text-gray-400" />
-            {t("Admin.orders.firebaseStandard", {}, "Standard")}
-          </span>
-        )}
-
-        <div className="relative flex-1 min-w-[200px] order-last sm:order-none">
-          <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            aria-label={t("Admin.history.searchPlaceholder", {}, "Nom, téléphone ou référence...")}
-            className={`${inputClass} ps-9`}
-            placeholder={t("Admin.history.searchPlaceholder", {}, "Nom, téléphone ou référence...")}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
-
-        {/* Interrupteur : restaurant ouvert / fermé (disponibilité de tous les produits) */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={Boolean(restaurant?.open)}
-          disabled={!restaurant || restaurantBusy}
-          onClick={toggleRestaurant}
-          title={
-            restaurant
-              ? t("Admin.orders.restaurantTooltip", { available: restaurant.available, total: restaurant.total }, `${restaurant.available}/${restaurant.total} produits disponibles`)
-              : undefined
-          }
-          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold whitespace-nowrap transition disabled:opacity-60 ${
-            restaurant?.open
-              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-              : "bg-red-50 border-red-200 text-red-700"
-          }`}
-        >
-          {restaurantBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Power className="w-4 h-4" />}
-          {restaurant?.open
-            ? t("Admin.orders.restaurantOpen", {}, "Restaurant ouvert")
-            : t("Admin.orders.restaurantClosed", {}, "Restaurant fermé")}
-          <span
-            className={`relative inline-flex h-5 w-9 flex-none rounded-full transition-colors duration-200 ${
-              restaurant?.open ? "bg-emerald-500" : "bg-red-400"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${
-                restaurant?.open ? "start-[18px]" : "start-0.5"
-              }`}
+      <PageHeader
+        icon={ShoppingBag}
+        title={t("Admin.nav.orders", {}, "Commandes en cours")}
+        description={t("Admin.orders.subtitle", {}, "Suivez chaque commande de la confirmation à la remise au client, en temps réel.")}
+        actions={
+          <>
+            <SearchInput value={q} onChange={setQ} placeholder={t("Admin.history.searchPlaceholder", {}, "Nom, téléphone ou référence...")} />
+            {/* Restaurant open / closed = availability of every product */}
+            <SwitchChip
+              checked={Boolean(restaurant?.open)}
+              onClick={toggleRestaurant}
+              disabled={!restaurant || restaurantBusy}
+              busy={restaurantBusy}
+              icon={Power}
+              tone={restaurant?.open ? "success" : "danger"}
+              label={restaurant?.open ? t("Admin.orders.restaurantOpen", {}, "Restaurant ouvert") : t("Admin.orders.restaurantClosed", {}, "Restaurant fermé")}
+              title={
+                restaurant
+                  ? t("Admin.orders.restaurantTooltip", { available: restaurant.available, total: restaurant.total }, `${restaurant.available}/${restaurant.total} produits disponibles`)
+                  : undefined
+              }
             />
-          </span>
-        </button>
-
-        {/* Interrupteur : impression automatique des nouvelles commandes */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={autoPrint}
-          onClick={toggleAutoPrint}
-          title={t("Admin.orders.autoPrintTooltip", {}, "Imprimer automatiquement chaque nouvelle commande (ticket 88 mm)")}
-          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-            autoPrint
-              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-              : "bg-white border-gray-200 text-gray-600"
-          }`}
-        >
-          <Printer className="w-4 h-4" />
-          {t("Admin.orders.autoPrint", {}, "Impression auto")}
-          <span
-            className={`relative inline-flex h-5 w-9 flex-none rounded-full transition-colors duration-200 ${
-              autoPrint ? "bg-emerald-500" : "bg-gray-300"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${
-                autoPrint ? "start-[18px]" : "start-0.5"
-              }`}
+            <SwitchChip
+              checked={autoPrint}
+              onClick={toggleAutoPrint}
+              icon={Printer}
+              iconOnly
+              label={t("Admin.orders.autoPrint", {}, "Impression auto")}
+              title={t("Admin.orders.autoPrintTooltip", {}, "Imprimer automatiquement chaque nouvelle commande (ticket 88 mm)")}
             />
-          </span>
-        </button>
-
-        {/* Interrupteur : confirmation automatique des nouvelles commandes */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={autoConfirm}
-          onClick={toggleAutoConfirm}
-          title={t("Admin.orders.autoConfirmTooltip", {}, "Confirmer automatiquement chaque nouvelle commande dès sa réception")}
-          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-            autoConfirm
-              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-              : "bg-white border-gray-200 text-gray-600"
-          }`}
-        >
-          <CheckCircle2 className="w-4 h-4" />
-          {t("Admin.orders.autoConfirm", {}, "Confirmation auto")}
-          <span
-            className={`relative inline-flex h-5 w-9 flex-none rounded-full transition-colors duration-200 ${
-              autoConfirm ? "bg-emerald-500" : "bg-gray-300"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${
-                autoConfirm ? "start-[18px]" : "start-0.5"
-              }`}
+            <SwitchChip
+              checked={autoConfirm}
+              onClick={toggleAutoConfirm}
+              icon={CheckCircle2}
+              label={t("Admin.orders.autoConfirm", {}, "Confirmation auto")}
+              title={t("Admin.orders.autoConfirmTooltip", {}, "Confirmer automatiquement chaque nouvelle commande dès sa réception")}
             />
-          </span>
-        </button>
+            <IconButton
+              label={t("Admin.orders.availabilityTooltip", {}, "Gérer la disponibilité des produits et options (stocks)")}
+              onClick={() => setAvailabilityOpen(true)}
+            >
+              <SlidersHorizontal />
+            </IconButton>
+            <Button type="button" onClick={() => setQuickOrderOpen(true)}>
+              <Plus /> {t("Admin.orders.addOrder", {}, "Ajouter une commande")}
+            </Button>
+            <IconButton label={t("Admin.orders.refresh", {}, "Actualiser")} onClick={() => reload()} disabled={loading}>
+              <RefreshCw className={loading ? "animate-spin" : ""} />
+            </IconButton>
+          </>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => setAvailabilityOpen(true)}
-          className={`${btnGhost} flex items-center gap-1.5 text-xs sm:text-sm whitespace-nowrap hover:border-orange-400 hover:text-orange-600`}
-          title={t("Admin.orders.availabilityTooltip", {}, "Gérer la disponibilité des produits et options (stocks)")}
-        >
-          <SlidersHorizontal className="w-4 h-4 text-orange-500" />
-          {t("Admin.orders.availability", {}, "Disponibilité")}
-        </button>
+      {error && <ErrorState message={error} onRetry={() => reload()} />}
 
-        <button
-          type="button"
-          onClick={() => setQuickOrderOpen(true)}
-          className={`${btnPrimary} flex items-center gap-1.5 text-xs sm:text-sm whitespace-nowrap shadow-md shadow-orange-500/25`}
-        >
-          <Plus className="w-4 h-4" />
-          {t("Admin.orders.addOrder", {}, "Ajouter une commande")}
-        </button>
-        <button
-          type="button"
-          onClick={() => reload()}
-          aria-label={t("Admin.orders.refresh", {}, "Actualiser")}
-          className={`${btnGhost} flex items-center gap-2 text-xs sm:text-sm whitespace-nowrap`}
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> {t("Admin.orders.refresh", {}, "Actualiser")}
-        </button>
-      </div>
+      {loading && items.length === 0 && !error && (
+        <CardsSkeleton count={3} className="grid grid-cols-1 gap-3 lg:grid-cols-3" itemClassName="h-72" />
+      )}
 
-      {error && <ErrorBox message={error} onRetry={() => reload()} />}
-      {actionError && <ErrorBox message={actionError} />}
-      {loading && items.length === 0 && <p className="text-gray-500">{t("common.loading", {}, "Chargement...")}</p>}
       {!loading && items.length === 0 && !error && (
-        <div className="p-8 text-center bg-white rounded-3xl border border-gray-200 space-y-2">
-          <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-          <p className="font-extrabold text-gray-800">{t("Admin.orders.noPendingOrders", {}, "Aucune commande en attente !")}</p>
-          <p className="text-xs text-gray-500">{t("Admin.orders.allProcessed", {}, "Toutes les commandes ont été traitées ou terminées.")}</p>
-        </div>
+        <Surface>
+          <EmptyState
+            icon={CheckCircle2}
+            title={t("Admin.orders.noPendingOrders", {}, "Aucune commande en attente !")}
+            description={t("Admin.orders.allProcessed", {}, "Toutes les commandes ont été traitées ou terminées.")}
+            action={
+              <Button type="button" variant="outline" onClick={() => setQuickOrderOpen(true)}>
+                <Plus /> {t("Admin.orders.addOrder", {}, "Ajouter une commande")}
+              </Button>
+            }
+          />
+        </Surface>
       )}
 
       {items.length > 0 && (
         <>
-          {/* Onglets mobile */}
-          <div className="lg:hidden grid grid-cols-3 gap-1 p-1 rounded-2xl bg-gray-100">
+          {/* Mobile: one column at a time */}
+          <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 lg:hidden">
             {columns.map((c) => (
               <button
                 key={c.key}
                 type="button"
+                role="tab"
+                aria-selected={mobileCol === c.key}
                 onClick={() => setMobileCol(c.key)}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
-                  mobileCol === c.key ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
-                }`}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition",
+                  mobileCol === c.key ? "bg-white text-gray-900 shadow-sm ring-1 ring-gray-200" : "text-gray-500"
+                )}
               >
                 {c.short}
-                <span className={`min-w-5 px-1.5 rounded-full text-[11px] ${c.count}`}>
-                  {grouped[c.key].length}
-                </span>
+                <span className={`min-w-5 rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${c.count}`}>{grouped[c.key].length}</span>
               </button>
             ))}
           </div>
 
-          {/* Tableau en 3 colonnes */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
+          {/* Board: 3 columns. The page is the only vertical scroller. */}
+          <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-3">
             {columns.map((col) => {
               const list = grouped[col.key];
               const ColIcon = col.icon;
               return (
                 <div
                   key={col.key}
-                  className={`${mobileCol === col.key ? "flex" : "hidden"} lg:flex flex-col min-w-0 rounded-2xl border bg-gray-50/70 ${col.border}`}
+                  className={`${mobileCol === col.key ? "flex" : "hidden"} min-w-0 flex-col rounded-2xl border bg-gray-100/60 lg:flex ${col.border}`}
                 >
-                  <header
-                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-t-2xl border-b ${col.head}`}
-                  >
-                    <span className="flex items-center gap-2 text-sm font-extrabold">
-                      <ColIcon className="w-4 h-4" />
+                  <header className={`flex items-center justify-between gap-2 rounded-t-2xl border-b px-3 py-2.5 ${col.head}`}>
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <ColIcon className="size-4" aria-hidden="true" />
                       {col.title}
                     </span>
-                    <span className={`min-w-6 px-2 py-0.5 rounded-full text-xs font-black text-center ${col.count}`}>
-                      {list.length}
-                    </span>
+                    <span className={`min-w-6 rounded-full px-2 py-0.5 text-center text-xs font-semibold tabular-nums ${col.count}`}>{list.length}</span>
                   </header>
 
-                  <div className="p-2.5 space-y-2.5 lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto">
+                  <div className="space-y-2.5 p-2.5">
                     {list.length === 0 ? (
-                      <p className="py-8 text-center text-xs font-semibold text-gray-400 border-2 border-dashed border-gray-200 rounded-xl">
-                        {col.empty}
-                      </p>
+                      <p className="rounded-xl border-2 border-dashed border-gray-200 py-8 text-center text-xs font-medium text-gray-400">{col.empty}</p>
                     ) : (
                       list.map((o) => (
                         <OrderCard
@@ -1429,45 +1281,95 @@ export default function OrdersPanel() {
       )}
 
       {pages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className={btnGhost}>
-            {t("common.prev", {}, "Précédent")}
-          </button>
-          <span className="text-sm text-gray-600">
-            {t("common.page", {}, "Page")} {page} {t("common.of", {}, "/")} {pages}
-          </span>
-          <button type="button" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} className={btnGhost}>
-            {t("common.next", {}, "Suivant")}
-          </button>
-        </div>
+        <Surface>
+          <TablePagination bordered={false} page={page} pageSize={extra.pageSize ?? 100} total={extra.total ?? 0} onPageChange={setPage} />
+        </Surface>
       )}
 
-      {/* Cancellation Confirmation Alert Dialog */}
-      <AlertDialog open={Boolean(orderToCancel)} onOpenChange={(open) => !open && setOrderToCancel(null)}>
-        <AlertDialogContent className="bg-white border border-gray-200">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-gray-900 font-bold text-lg">
-              {t("Admin.orders.cancelModalTitle", {}, "Annuler la commande")}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-gray-600 text-sm">
-              {orderToCancel && t("Admin.orders.cancelOrderConfirm", { ref: orderToCancel.reference }, `Annuler la commande ${orderToCancel.reference} ?`)}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex gap-2 justify-end">
-            <AlertDialogCancel disabled={cancellingOrder} className="border-gray-300 text-gray-700 hover:bg-gray-100">
-              {t("Admin.orders.keepOrder", {}, "Conserver")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={cancellingOrder}
-              onClick={handleConfirmCancelOrder}
-              className="bg-red-600 text-white hover:bg-red-700 font-bold flex items-center gap-2"
-            >
-              {cancellingOrder && <RefreshCw className="w-4 h-4 animate-spin" />}
-              <span>{cancellingOrder ? "Annulation..." : t("Admin.orders.confirmCancel", {}, "Annuler la commande")}</span>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
+      <ConfirmDialog
+        open={Boolean(orderToCancel)}
+        onOpenChange={(o) => !o && setOrderToCancel(null)}
+        title={t("Admin.orders.cancelModalTitle", {}, "Annuler la commande")}
+        description={orderToCancel && t("Admin.orders.cancelOrderConfirm", { ref: orderToCancel.reference }, `Annuler la commande ${orderToCancel.reference} ?`)}
+        cancelLabel={t("Admin.orders.keepOrder", {}, "Conserver")}
+        confirmLabel={t("Admin.orders.confirmCancel", {}, "Annuler la commande")}
+        pendingLabel={t("Admin.orders.cancelling", {}, "Annulation...")}
+        onConfirm={handleConfirmCancelOrder}
+      />
+
+      <ConfirmDialog
+        open={restaurantConfirm}
+        onOpenChange={setRestaurantConfirm}
+        tone={restaurant?.open ? "destructive" : "default"}
+        title={restaurant?.open ? t("Admin.orders.closeRestaurantTitle", {}, "Fermer le restaurant ?") : t("Admin.orders.openRestaurantTitle", {}, "Ouvrir le restaurant ?")}
+        description={
+          restaurant?.open
+            ? t("Admin.orders.restaurantCloseConfirm", {}, "Fermer le restaurant ? Tous les produits deviennent indisponibles et les clients ne pourront plus commander.")
+            : t("Admin.orders.restaurantOpenConfirm", {}, "Ouvrir le restaurant ? Tous les produits redeviennent disponibles.")
+        }
+        confirmLabel={restaurant?.open ? t("Admin.orders.closeRestaurantBtn", {}, "Fermer le restaurant") : t("Admin.orders.openRestaurantBtn", {}, "Ouvrir le restaurant")}
+        pendingLabel={t("Admin.ui.processing", {}, "Traitement...")}
+        onConfirm={applyRestaurant}
+      />
+    </PageShell>
+  );
+}
+
+/** Labelled on/off switch used in the orders toolbar. */
+function SwitchChip({ checked, onClick, disabled, busy, icon: Icon, label, title, tone = "brand", iconOnly = false }) {
+  const track = {
+    brand: checked ? "bg-primary" : "bg-gray-300",
+    success: "bg-emerald-500",
+    danger: "bg-red-400",
+  }[tone];
+  const chip = {
+    brand: checked ? "border-brand-200 bg-brand-50 text-brand-800" : "border-gray-200 bg-white text-gray-600",
+    success: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    danger: "border-red-200 bg-red-50 text-red-700",
+  }[tone];
+  if (iconOnly) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+            className={cn(
+              "inline-flex size-9 items-center justify-center rounded-xl border shadow-xs transition disabled:opacity-60",
+              checked ? "border-primary bg-primary text-primary-foreground" : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50"
+            )}
+          >
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Icon className="size-4" aria-hidden="true" />}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-60 text-center">
+          <span className="font-semibold">{label}</span>
+          {" · "}
+          {checked ? "ON" : "OFF"}
+          {title && <span className="block text-white/75">{title}</span>}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={onClick}
+      title={title}
+      className={cn("inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold shadow-xs transition disabled:opacity-60", chip)}
+    >
+      {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Icon className="size-4" aria-hidden="true" />}
+      {label}
+      <span className={cn("relative inline-flex h-4 w-7 flex-none rounded-full transition-colors", track)} aria-hidden="true">
+        <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow transition-all", checked ? "start-[14px]" : "start-0.5")} />
+      </span>
+    </button>
   );
 }

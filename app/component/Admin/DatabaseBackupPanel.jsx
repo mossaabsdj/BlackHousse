@@ -1,78 +1,76 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import {
-  Download,
-  Upload,
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  FileJson,
-  Layers,
-  UtensilsCrossed,
-  Receipt,
-  Truck,
-  ShoppingBag,
-  Sliders,
-  AlertCircle,
-  FileCheck,
-  ShieldCheck,
-} from "lucide-react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Download, Upload, Loader2, FileJson, Layers, UtensilsCrossed, Receipt, Truck, ShoppingBag, Sliders, FileCheck, ShieldCheck, Database, RefreshCw, CheckCircle2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { api } from "./adminApi";
-import { card, btnPrimary, btnGhost, btnDanger, Modal, ErrorBox } from "./Ui";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { cn } from "@/lib/utils";
+import { PageShell, PageHeader, Surface, SectionTitle, ConfirmDialog, ErrorState, FormAlert, IconButton, notify } from "./kit";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export default function DatabaseBackupPanel() {
+function CountTile({ icon: Icon, label, value }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+      <span className="flex size-8 flex-none items-center justify-center rounded-lg bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+        <Icon className="size-4" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-xs text-gray-500">{label}</p>
+        <p className="text-base font-semibold tabular-nums text-gray-900">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+export default function DatabaseBackupPanel({ embedded = false }) {
   const { t, formatDate } = useI18n();
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [statsError, setStatsError] = useState("");
 
-  // Export state
   const [exporting, setExporting] = useState(false);
 
-  // Import state
   const [file, setFile] = useState(null);
   const [filePreview, setFilePreview] = useState(null);
   const [importMode, setImportMode] = useState("merge"); // "merge" | "replace"
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [importError, setImportError] = useState("");
-  const [confirmReplaceModal, setConfirmReplaceModal] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
 
   const fileInputRef = useRef(null);
 
-  // Fetch current database statistics
-  const loadStats = async (silent = false) => {
-    if (!silent) setStatsLoading(true);
-    setStatsError("");
-    try {
-      const data = await api.get("/api/admin/database/stats");
-      setStats(data.stats);
-    } catch (err) {
-      setStatsError(err.message || t("common.error", {}, "Impossible de charger les statistiques de la base"));
-    } finally {
-      setStatsLoading(false);
-    }
-  };
+  const loadStats = useCallback(
+    async (silent = false) => {
+      if (!silent) setStatsLoading(true);
+      setStatsError("");
+      try {
+        const data = await api.get("/api/admin/database/stats");
+        setStats(data.stats);
+      } catch (err) {
+        setStatsError(err.message || t("common.error", {}, "Impossible de charger les statistiques de la base"));
+      } finally {
+        setStatsLoading(false);
+      }
+    },
+    [t]
+  );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch
     loadStats();
-  }, []);
+  }, [loadStats]);
 
-  // Handle Export Download
   const handleExport = async () => {
+    if (exporting) return;
     setExporting(true);
     try {
-      const res = await fetch("/api/admin/database/export", {
-        credentials: "same-origin",
-      });
-
+      const res = await fetch("/api/admin/database/export", { credentials: "same-origin" });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.message || `Erreur serveur ${res.status}`);
       }
-
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -83,38 +81,39 @@ export default function DatabaseBackupPanel() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      notify.success(t("Admin.database.exportDone", {}, "Sauvegarde téléchargée."));
     } catch (err) {
-      alert(`Erreur : ${err.message}`);
+      notify.fromError(err, t("common.error", {}, "Une erreur est survenue"));
     } finally {
       setExporting(false);
     }
   };
 
-  // Handle JSON file selection and preview analysis
+  const clearFile = () => {
+    setFile(null);
+    setFilePreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const handleFileChange = (e) => {
     const selected = e.target.files?.[0];
     setImportError("");
     setImportResult(null);
     if (!selected) {
-      setFile(null);
-      setFilePreview(null);
+      clearFile();
       return;
     }
-
     if (!selected.name.endsWith(".json")) {
       setImportError(t("Admin.database.dropzoneHint", {}, "Veuillez sélectionner un fichier au format .json."));
-      setFile(null);
-      setFilePreview(null);
+      clearFile();
       return;
     }
 
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const text = event.target?.result;
-        const parsed = JSON.parse(text);
+        const parsed = JSON.parse(event.target?.result);
         const dataObj = parsed.data || parsed;
-
         const counts = {
           categories: Array.isArray(dataObj.categories) ? dataObj.categories.length : 0,
           products: Array.isArray(dataObj.products) ? dataObj.products.length : 0,
@@ -125,16 +124,12 @@ export default function DatabaseBackupPanel() {
           orders: Array.isArray(dataObj.orders) ? dataObj.orders.length : 0,
           comptes: Array.isArray(dataObj.comptes) ? dataObj.comptes.length : 0,
         };
-
         const totalEntries = Object.values(counts).reduce((a, b) => a + b, 0);
-
         if (totalEntries === 0) {
-          setImportError(t("common.error", {}, "Le fichier JSON ne contient aucune collection reconnue (produits, catégories, commandes...)."));
-          setFile(null);
-          setFilePreview(null);
+          setImportError(t("Admin.database.noCollections", {}, "Le fichier JSON ne contient aucune collection reconnue (produits, catégories, commandes...)."));
+          clearFile();
           return;
         }
-
         setFile(selected);
         setFilePreview({
           name: selected.name,
@@ -146,396 +141,279 @@ export default function DatabaseBackupPanel() {
         });
       } catch (err) {
         setImportError(err.message || t("common.error", {}, "Fichier JSON invalide ou corrompu"));
-        setFile(null);
-        setFilePreview(null);
+        clearFile();
       }
     };
-
-    reader.onerror = () => {
-      setImportError(t("common.error", {}, "Erreur lors de la lecture du fichier."));
-    };
-
+    reader.onerror = () => setImportError(t("common.error", {}, "Erreur lors de la lecture du fichier."));
     reader.readAsText(selected);
   };
 
-  // Perform Import
+  /** Throws on failure so the ConfirmDialog stays open (replace mode). */
   const executeImport = async () => {
-    if (!filePreview?.parsedPayload) return;
+    if (!filePreview?.parsedPayload || importing) return;
     setImporting(true);
     setImportError("");
     setImportResult(null);
-
     try {
-      const payload = {
+      const res = await api.post("/api/admin/database/import", {
         mode: importMode,
         data: filePreview.parsedPayload.data || filePreview.parsedPayload,
-      };
-
-      const res = await api.post("/api/admin/database/import", payload);
+      });
       setImportResult(res);
-      setFile(null);
-      setFilePreview(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      clearFile();
+      notify.success(res?.message || t("Admin.database.importDone", {}, "Importation terminée."));
       await loadStats(true);
     } catch (err) {
       setImportError(err.message || t("common.error", {}, "Erreur lors de l'importation de la base de données."));
+      throw err;
     } finally {
       setImporting(false);
-      setConfirmReplaceModal(false);
     }
   };
 
   const handleImportClick = () => {
-    if (importMode === "replace") {
-      setConfirmReplaceModal(true);
-    } else {
-      executeImport();
-    }
+    if (importMode === "replace") setConfirmReplace(true);
+    else executeImport().catch(() => {});
   };
 
-  return (
-    <section className="space-y-6">
-      {statsError && <ErrorBox message={statsError} onRetry={() => loadStats()} />}
+  const tiles = stats
+    ? [
+        { icon: UtensilsCrossed, label: t("Admin.database.productsCount", {}, "Produits"), value: stats.products },
+        { icon: Layers, label: t("Admin.database.categoriesCount", {}, "Catégories"), value: stats.categories },
+        { icon: Sliders, label: t("Admin.database.optionGroupsCount", {}, "Groupes Opt."), value: stats.optionGroups },
+        { icon: Sliders, label: t("Admin.database.optionsCount", {}, "Options"), value: stats.options },
+        { icon: Truck, label: t("Admin.database.municipalitiesCount", {}, "Communes"), value: stats.municipalities },
+        { icon: Receipt, label: t("Admin.database.expensesCount", {}, "Dépenses"), value: stats.expenses },
+        { icon: ShoppingBag, label: t("Admin.database.ordersCount", {}, "Commandes"), value: stats.orders },
+        ...(stats.comptes != null ? [{ icon: ShieldCheck, label: t("Admin.database.comptesCount", {}, "Comptes"), value: stats.comptes }] : []),
+      ]
+    : [];
 
-      {/* Database Snapshot Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-          <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-            <UtensilsCrossed className="w-4 h-4 text-orange-600 mx-auto" />
-            <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.productsCount", {}, "Produits")}</p>
-            <p className="text-lg font-black text-gray-900">{stats.products}</p>
-          </div>
-          <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-            <Layers className="w-4 h-4 text-amber-600 mx-auto" />
-            <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.categoriesCount", {}, "Catégories")}</p>
-            <p className="text-lg font-black text-gray-900">{stats.categories}</p>
-          </div>
-          <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-            <Sliders className="w-4 h-4 text-blue-600 mx-auto" />
-            <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.optionGroupsCount", {}, "Groupes Opt.")}</p>
-            <p className="text-lg font-black text-gray-900">{stats.optionGroups}</p>
-          </div>
-          <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-            <Sliders className="w-4 h-4 text-indigo-600 mx-auto" />
-            <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.optionsCount", {}, "Options")}</p>
-            <p className="text-lg font-black text-gray-900">{stats.options}</p>
-          </div>
-          <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-            <Truck className="w-4 h-4 text-emerald-600 mx-auto" />
-            <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.municipalitiesCount", {}, "Communes")}</p>
-            <p className="text-lg font-black text-gray-900">{stats.municipalities}</p>
-          </div>
-          <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-            <Receipt className="w-4 h-4 text-red-500 mx-auto" />
-            <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.expensesCount", {}, "Dépenses")}</p>
-            <p className="text-lg font-black text-gray-900">{stats.expenses}</p>
-          </div>
-          <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-            <ShoppingBag className="w-4 h-4 text-purple-600 mx-auto" />
-            <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.ordersCount", {}, "Commandes")}</p>
-            <p className="text-lg font-black text-gray-900">{stats.orders}</p>
-          </div>
-          {stats.comptes != null && (
-            <div className={`${card} p-3.5 space-y-1 text-center bg-gray-50/50`}>
-              <ShieldCheck className="w-4 h-4 text-emerald-600 mx-auto" />
-              <p className="text-xs text-gray-500 font-semibold">{t("Admin.database.comptesCount", {}, "Comptes")}</p>
-              <p className="text-lg font-black text-gray-900">{stats.comptes}</p>
-            </div>
-          )}
-        </div>
+  const headerActions = (
+    <>
+      <Button type="button" onClick={handleExport} disabled={exporting}>
+        {exporting ? <Loader2 className="animate-spin" /> : <Download />}
+        {exporting ? t("Admin.database.generatingFile", {}, "Génération du fichier...") : t("Admin.database.exportShort", {}, "Exporter (JSON)")}
+      </Button>
+      <IconButton label={t("Admin.orders.refresh", {}, "Actualiser")} onClick={() => loadStats()} disabled={statsLoading}>
+        <RefreshCw className={statsLoading ? "animate-spin" : ""} />
+      </IconButton>
+    </>
+  );
+  const title = t("Admin.database.title", {}, "Sauvegarde de la base");
+  const description = t("Admin.database.subtitle", {}, "Sauvegarde complète au format JSON");
+
+  return (
+    <PageShell id={embedded ? "backup" : undefined}>
+      {embedded ? (
+        <SectionTitle
+          title={
+            <span className="flex items-center gap-2">
+              <Database className="size-4 text-brand-600" aria-hidden="true" />
+              {title}
+            </span>
+          }
+          description={description}
+          actions={headerActions}
+        />
+      ) : (
+        <PageHeader icon={Database} title={title} description={description} actions={headerActions} />
       )}
 
-      {/* Main Grid: Export and Import Sections */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* ---------------- Export Card ---------------- */}
-        <div className={`${card} p-6 space-y-5 flex flex-col justify-between border-orange-100/60`}>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
-                <Download className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-extrabold text-gray-900">
-                  {t("Admin.database.exportTitle", {}, "Exporter la Base de Données")}
-                </h3>
-                <p className="text-xs text-gray-500">
-                  {t("Admin.database.subtitle", {}, "Sauvegarde complète au format JSON")}
-                </p>
-              </div>
-            </div>
+      {statsError && <ErrorState message={statsError} onRetry={() => loadStats()} />}
 
-            <p className="text-sm text-gray-600 leading-relaxed">
-              {t("Admin.database.exportFullDesc", {}, "Générez un fichier JSON sécurisé contenant l'intégralité de vos tables : produits, catégories, options et suppléments, communes de livraison, registre des dépenses et historique complet des commandes.")}
-            </p>
-
-            <div className="p-4 rounded-2xl bg-orange-50/60 border border-orange-100 space-y-2 text-xs text-orange-950">
-              <p className="font-bold flex items-center gap-1.5 text-orange-800">
-                <FileJson className="w-4 h-4" /> {t("Admin.database.formatStandard", {}, "Format de sauvegarde standard :")}
-              </p>
-              <ul className="list-disc list-inside space-y-1 text-orange-900/90 ps-1">
-                <li>{t("Admin.database.formatPoints.0", {}, "Compatible avec la fonction d'importation de cette application.")}</li>
-                <li>{t("Admin.database.formatPoints.1", {}, "Horodaté avec métadonnées d'intégrité et compteurs vérifiés.")}</li>
-                <li>{t("Admin.database.formatPoints.2", {}, "Préserve tous les identifiants, relations de catalogue et historiques.")}</li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleExport}
-              disabled={exporting}
-              className={`${btnPrimary} w-full flex items-center justify-center gap-2.5 py-3 shadow-lg shadow-orange-500/25 text-sm`}
-            >
-              <Download className={`w-4 h-4 ${exporting ? "animate-bounce" : ""}`} />
-              {exporting
-                ? t("Admin.database.generatingFile", {}, "Génération du fichier...")
-                : t("Admin.database.downloadBackup", {}, "Télécharger la Sauvegarde JSON")}
-            </button>
-          </div>
-        </div>
-
-        {/* ---------------- Import Card ---------------- */}
-        <div className={`${card} p-6 space-y-5 flex flex-col justify-between border-blue-100/60`}>
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center">
-                <Upload className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-extrabold text-gray-900">
-                  {t("Admin.database.restoreTitle", {}, "Restaurer / Importer un Fichier JSON")}
-                </h3>
-                <p className="text-xs text-gray-500">
-                  {t("Admin.database.restoreSubtitle", {}, "Importez des données depuis une sauvegarde")}
-                </p>
-              </div>
-            </div>
-
-            {/* File Dropzone / Picker */}
-            <div className="space-y-2">
-              <label
-                htmlFor="db-file-input"
-                className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-gray-300 hover:border-orange-500 hover:bg-orange-50/20 rounded-2xl cursor-pointer transition text-center group"
-              >
-                <FileJson className="w-8 h-8 text-gray-400 group-hover:text-orange-500 transition mb-2" />
-                <span className="font-bold text-sm text-gray-700 group-hover:text-orange-600">
-                  {file ? file.name : t("Admin.database.dropzoneTitle", {}, "Cliquez pour sélectionner un fichier JSON")}
-                </span>
-                <span className="text-xs text-gray-400 mt-1">
-                  {t("Admin.database.dropzoneHint", {}, "Format .json uniquement (ex: blackhousse-database-backup.json)")}
-                </span>
-                <input
-                  id="db-file-input"
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-              </label>
-            </div>
-
-            {importError && (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-500 flex-none mt-0.5" />
-                <span>{importError}</span>
-              </div>
-            )}
-
-            {/* File Preview Breakdown */}
-            {filePreview && (
-              <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-200 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-blue-900 flex items-center gap-1.5">
-                    <FileCheck className="w-4 h-4 text-blue-600" />
-                    {filePreview.name} ({filePreview.sizeKb} Ko)
-                  </span>
-                  {filePreview.exportedAt && (
-                    <span className="text-blue-700">
-                      {t("Admin.database.savedAt", { date: filePreview.exportedAt }, `Sauvegardé le ${filePreview.exportedAt}`)}
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] pt-1">
-                  <div className="p-2 bg-white rounded-lg border border-blue-100 text-center">
-                    <p className="text-gray-500">{t("Admin.database.productsCount", {}, "Produits")}</p>
-                    <p className="font-bold text-gray-900">{filePreview.counts.products}</p>
-                  </div>
-                  <div className="p-2 bg-white rounded-lg border border-blue-100 text-center">
-                    <p className="text-gray-500">{t("Admin.database.categoriesCount", {}, "Catégories")}</p>
-                    <p className="font-bold text-gray-900">{filePreview.counts.categories}</p>
-                  </div>
-                  <div className="p-2 bg-white rounded-lg border border-blue-100 text-center">
-                    <p className="text-gray-500">{t("Admin.database.expensesCount", {}, "Dépenses")}</p>
-                    <p className="font-bold text-gray-900">{filePreview.counts.expenses}</p>
-                  </div>
-                  <div className="p-2 bg-white rounded-lg border border-blue-100 text-center">
-                    <p className="text-gray-500">{t("Admin.database.ordersCount", {}, "Commandes")}</p>
-                    <p className="font-bold text-gray-900">{filePreview.counts.orders}</p>
-                  </div>
-                  <div className="p-2 bg-white rounded-lg border border-blue-100 text-center">
-                    <p className="text-gray-500">{t("Admin.database.comptesCount", {}, "Comptes")}</p>
-                    <p className="font-bold text-gray-900">{filePreview.counts.comptes ?? 0}</p>
-                  </div>
-                </div>
-
-                {/* Import Mode Options */}
-                <div className="pt-2 space-y-2 border-t border-blue-200/60">
-                  <p className="text-xs font-bold text-blue-950">
-                    {t("Admin.database.importModeTitle", {}, "Mode d'importation :")}
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <label
-                      className={`p-3 rounded-xl border cursor-pointer transition flex items-start gap-2.5 ${
-                        importMode === "merge"
-                          ? "bg-white border-blue-500 ring-2 ring-blue-500/20 text-blue-950 font-bold"
-                          : "bg-white/60 border-blue-200 text-gray-700 hover:bg-white"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="import-mode"
-                        value="merge"
-                        checked={importMode === "merge"}
-                        onChange={() => setImportMode("merge")}
-                        className="mt-0.5 text-orange-600 focus:ring-orange-500"
-                      />
-                      <div>
-                        <p className="font-bold">{t("Admin.database.modeMergeTitle", {}, "Fusionner (Recommandé)")}</p>
-                        <p className="text-[11px] text-gray-500 font-normal">
-                          {t("Admin.database.modeMergeDesc", {}, "Ajoute et met à jour sans supprimer les données existantes.")}
-                        </p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`p-3 rounded-xl border cursor-pointer transition flex items-start gap-2.5 ${
-                        importMode === "replace"
-                          ? "bg-red-50 border-red-500 ring-2 ring-red-500/20 text-red-950 font-bold"
-                          : "bg-white/60 border-blue-200 text-gray-700 hover:bg-white"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="import-mode"
-                        value="replace"
-                        checked={importMode === "replace"}
-                        onChange={() => setImportMode("replace")}
-                        className="mt-0.5 text-red-600 focus:ring-red-500"
-                      />
-                      <div>
-                        <p className="font-bold text-red-700">{t("Admin.database.modeReplaceTitle", {}, "Remplacement complet")}</p>
-                        <p className="text-[11px] text-red-600/80 font-normal">
-                          {t("Admin.database.modeReplaceDesc", {}, "Réinitialise et remplace par le contenu exact du fichier.")}
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Success Report */}
-            {importResult && (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5 text-xs text-emerald-900">
-                <div className="flex items-center gap-2 font-black text-emerald-800 text-sm">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-none" />
-                  <span>{importResult.message || t("common.success", {}, "Opération réussie")}</span>
-                </div>
-                {importResult.counts && (
-                  <p className="text-emerald-700">
-                    {importResult.counts.products} {t("Admin.database.productsCount", {}, "produits")},{" "}
-                    {importResult.counts.categories} {t("Admin.database.categoriesCount", {}, "catégories")},{" "}
-                    {importResult.counts.expenses} {t("Admin.database.expensesCount", {}, "dépenses")},{" "}
-                    {importResult.counts.orders} {t("Admin.database.ordersCount", {}, "commandes")}.
-                  </p>
-                )}
-                <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 font-semibold bg-emerald-100/70 border border-emerald-200/80 px-2.5 py-1 rounded-lg">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{t("Admin.database.resyncSuccess", {}, "Séquences ID et clés primaires resynchronisées avec succès.")}</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleImportClick}
-              disabled={!filePreview || importing}
-              className={`w-full flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-sm transition ${
-                !filePreview
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : importMode === "replace"
-                  ? `${btnDanger} shadow-lg shadow-red-500/20`
-                  : `${btnPrimary} shadow-lg shadow-orange-500/20`
-              }`}
-            >
-              {importing ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  {t("Admin.database.importing", {}, "Traitement et insertion en cours...")}
-                </>
-              ) : (
-                <>
-                  <Upload className="w-4 h-4" />
-                  {importMode === "replace"
-                    ? t("Admin.database.importButtonReplace", {}, "Remplacer la Base par ce Fichier")
-                    : t("Admin.database.importButtonMerge", {}, "Lancer l'Importation (Fusionner)")}
-                </>
-              )}
-            </button>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {statsLoading && !stats
+          ? Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-[66px] rounded-xl bg-gray-200/70" />)
+          : tiles.map((tile) => <CountTile key={tile.label} {...tile} />)}
       </div>
 
-      {/* Confirmation Modal for Replace Mode */}
-      {confirmReplaceModal && (
-        <Modal
-          title={t("Admin.database.replaceWarningTitle", {}, "Attention : Remplacement complet de la base")}
-          onClose={() => setConfirmReplaceModal(false)}
-          footer={
-            <>
-              <button
-                type="button"
-                onClick={() => setConfirmReplaceModal(false)}
-                className={btnGhost}
-                disabled={importing}
-              >
-                {t("common.cancel", {}, "Annuler")}
-              </button>
-              <button
-                type="button"
-                onClick={executeImport}
-                disabled={importing}
-                className={`${btnDanger} flex items-center gap-2`}
-              >
-                {importing && <RefreshCw className="w-4 h-4 animate-spin" />}
-                {t("Admin.database.confirmReplace", {}, "Confirmer et Écraser la Base")}
-              </button>
-            </>
-          }
-        >
-          <div className="space-y-3 py-2 text-sm text-gray-700">
-            <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-red-600 flex-none" />
-              <div>
-                <p className="font-black text-red-800 text-sm">
-                  {t("Admin.database.irreversibleAction", {}, "Action irréversible !")}
-                </p>
-                <p className="mt-1 font-normal text-red-700">
-                  {t("Admin.database.replaceWarningDesc", { file: filePreview?.name }, `Le mode « Remplacement complet » va vider toutes les collections existantes (produits, options, catégories, dépenses, commandes) pour les remplacer par celles présentes dans le fichier ${filePreview?.name}.`)}
-                </p>
-              </div>
-            </div>
-            <p className="text-xs text-gray-500">
-              {t("Admin.database.replaceWarningTip", {}, "Il est recommandé de faire une sauvegarde de précaution en cliquant sur « Télécharger la Sauvegarde JSON » avant de continuer.")}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Export */}
+        <Surface className="flex flex-col gap-4 p-5">
+          <SectionTitle
+            title={
+              <span className="flex items-center gap-2">
+                <Download className="size-4 text-brand-600" aria-hidden="true" />
+                {t("Admin.database.exportTitle", {}, "Exporter la base de données")}
+              </span>
+            }
+            description={t(
+              "Admin.database.exportFullDesc",
+              {},
+              "Générez un fichier JSON contenant l'intégralité de vos tables : produits, catégories, options, communes, dépenses et historique des commandes."
+            )}
+          />
+          <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50/60 p-4 text-xs text-gray-600">
+            <p className="flex items-center gap-1.5 font-medium text-gray-900">
+              <FileJson className="size-4 text-brand-600" aria-hidden="true" /> {t("Admin.database.formatStandard", {}, "Format de sauvegarde standard :")}
             </p>
+            <ul className="list-inside list-disc space-y-1 ps-1">
+              <li>{t("Admin.database.formatPoints.0", {}, "Compatible avec la fonction d'importation de cette application.")}</li>
+              <li>{t("Admin.database.formatPoints.1", {}, "Horodaté avec métadonnées d'intégrité et compteurs vérifiés.")}</li>
+              <li>{t("Admin.database.formatPoints.2", {}, "Préserve tous les identifiants, relations de catalogue et historiques.")}</li>
+            </ul>
           </div>
-        </Modal>
-      )}
-    </section>
+          <Button type="button" className="mt-auto w-full" onClick={handleExport} disabled={exporting}>
+            {exporting ? <Loader2 className="animate-spin" /> : <Download />}
+            {exporting ? t("Admin.database.generatingFile", {}, "Génération du fichier...") : t("Admin.database.downloadBackup", {}, "Télécharger la sauvegarde JSON")}
+          </Button>
+        </Surface>
+
+        {/* Import */}
+        <Surface className="flex flex-col gap-4 p-5">
+          <SectionTitle
+            title={
+              <span className="flex items-center gap-2">
+                <Upload className="size-4 text-brand-600" aria-hidden="true" />
+                {t("Admin.database.restoreTitle", {}, "Restaurer / importer un fichier JSON")}
+              </span>
+            }
+            description={t("Admin.database.restoreSubtitle", {}, "Importez des données depuis une sauvegarde")}
+          />
+
+          <label
+            htmlFor="db-file-input"
+            className="group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition hover:border-brand-400 hover:bg-brand-50/40 focus-within:border-brand-500"
+          >
+            <FileJson className="mb-2 size-8 text-gray-400 transition group-hover:text-brand-600" aria-hidden="true" />
+            <span className="text-sm font-medium text-gray-700">
+              {file ? file.name : t("Admin.database.dropzoneTitle", {}, "Cliquez pour sélectionner un fichier JSON")}
+            </span>
+            <span className="mt-1 text-xs text-gray-400">{t("Admin.database.dropzoneHint", {}, "Format .json uniquement (ex: blackhousse-database-backup.json)")}</span>
+            <input id="db-file-input" ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleFileChange} className="sr-only" />
+          </label>
+
+          <FormAlert message={importError} />
+
+          {filePreview && (
+            <div className="space-y-3 rounded-xl border border-gray-200 p-4">
+              <div className="flex items-start justify-between gap-2 text-xs">
+                <span className="flex min-w-0 items-center gap-1.5 font-medium text-gray-900">
+                  <FileCheck className="size-4 flex-none text-emerald-600" aria-hidden="true" />
+                  <span className="truncate">
+                    {filePreview.name} ({filePreview.sizeKb} Ko)
+                  </span>
+                </span>
+                <IconButton variant="ghost" className="size-7" label={t("common.remove", {}, "Retirer")} onClick={clearFile}>
+                  <X />
+                </IconButton>
+              </div>
+              {filePreview.exportedAt && (
+                <p className="text-xs text-gray-500">{t("Admin.database.savedAt", { date: filePreview.exportedAt }, `Sauvegardé le ${filePreview.exportedAt}`)}</p>
+              )}
+              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+                {[
+                  [t("Admin.database.productsCount", {}, "Produits"), filePreview.counts.products],
+                  [t("Admin.database.categoriesCount", {}, "Catégories"), filePreview.counts.categories],
+                  [t("Admin.database.expensesCount", {}, "Dépenses"), filePreview.counts.expenses],
+                  [t("Admin.database.ordersCount", {}, "Commandes"), filePreview.counts.orders],
+                  [t("Admin.database.comptesCount", {}, "Comptes"), filePreview.counts.comptes ?? 0],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg bg-gray-50 p-2 text-center">
+                    <p className="text-gray-500">{label}</p>
+                    <p className="font-semibold tabular-nums text-gray-900">{value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <fieldset className="space-y-2 border-t border-gray-100 pt-3">
+                <legend className="mb-2 text-xs font-medium text-gray-900">{t("Admin.database.importModeTitle", {}, "Mode d'importation :")}</legend>
+                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                  {[
+                    {
+                      value: "merge",
+                      title: t("Admin.database.modeMergeTitle", {}, "Fusionner (recommandé)"),
+                      desc: t("Admin.database.modeMergeDesc", {}, "Ajoute et met à jour sans supprimer les données existantes."),
+                      danger: false,
+                    },
+                    {
+                      value: "replace",
+                      title: t("Admin.database.modeReplaceTitle", {}, "Remplacement complet"),
+                      desc: t("Admin.database.modeReplaceDesc", {}, "Réinitialise et remplace par le contenu exact du fichier."),
+                      danger: true,
+                    },
+                  ].map((m) => {
+                    const active = importMode === m.value;
+                    return (
+                      <label
+                        key={m.value}
+                        className={cn(
+                          "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors",
+                          active ? (m.danger ? "border-red-400 bg-red-50" : "border-brand-400 bg-brand-50") : "border-gray-200 hover:bg-gray-50"
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="import-mode"
+                          value={m.value}
+                          checked={active}
+                          onChange={() => setImportMode(m.value)}
+                          className={cn("mt-0.5", m.danger ? "accent-red-600" : "accent-[var(--brand-600)]")}
+                        />
+                        <span>
+                          <span className={cn("block font-medium", m.danger ? "text-red-700" : "text-gray-900")}>{m.title}</span>
+                          <span className="block text-[11px] text-gray-500">{m.desc}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            </div>
+          )}
+
+          {importResult && (
+            <div role="status" className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <CheckCircle2 className="size-4 flex-none text-emerald-600" aria-hidden="true" />
+                {importResult.message || t("common.success", {}, "Opération réussie")}
+              </p>
+              {importResult.counts && (
+                <p className="text-emerald-800">
+                  {importResult.counts.products} {t("Admin.database.productsCount", {}, "produits")}, {importResult.counts.categories}{" "}
+                  {t("Admin.database.categoriesCount", {}, "catégories")}, {importResult.counts.expenses} {t("Admin.database.expensesCount", {}, "dépenses")},{" "}
+                  {importResult.counts.orders} {t("Admin.database.ordersCount", {}, "commandes")}.
+                </p>
+              )}
+              <p className="text-emerald-700">{t("Admin.database.resyncSuccess", {}, "Séquences ID et clés primaires resynchronisées avec succès.")}</p>
+            </div>
+          )}
+
+          <Button
+            type="button"
+            className="mt-auto w-full"
+            variant={importMode === "replace" ? "destructive" : "default"}
+            onClick={handleImportClick}
+            disabled={!filePreview || importing}
+          >
+            {importing ? <Loader2 className="animate-spin" /> : <Upload />}
+            {importing
+              ? t("Admin.database.importing", {}, "Traitement et insertion en cours...")
+              : importMode === "replace"
+              ? t("Admin.database.importButtonReplace", {}, "Remplacer la base par ce fichier")
+              : t("Admin.database.importButtonMerge", {}, "Lancer l'importation (fusionner)")}
+          </Button>
+        </Surface>
+      </div>
+
+      <ConfirmDialog
+        open={confirmReplace}
+        onOpenChange={setConfirmReplace}
+        title={t("Admin.database.replaceWarningTitle", {}, "Remplacement complet de la base")}
+        description={t(
+          "Admin.database.replaceWarningDesc",
+          { file: filePreview?.name },
+          `Le mode « Remplacement complet » va vider toutes les collections existantes (produits, options, catégories, dépenses, commandes) pour les remplacer par celles présentes dans le fichier ${filePreview?.name}.`
+        )}
+        confirmLabel={t("Admin.database.confirmReplace", {}, "Confirmer et écraser la base")}
+        pendingLabel={t("Admin.database.importing", {}, "Traitement et insertion en cours...")}
+        onConfirm={executeImport}
+      >
+        <p className="text-xs text-gray-500">
+          {t("Admin.database.replaceWarningTip", {}, "Il est recommandé de télécharger une sauvegarde de précaution avant de continuer.")}
+        </p>
+      </ConfirmDialog>
+    </PageShell>
   );
 }

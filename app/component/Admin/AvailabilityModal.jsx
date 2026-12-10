@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api, formatPrice } from "./adminApi";
 import { Modal, Toggle, Badge, ErrorBox, btnGhost, btnPrimary, inputClass } from "./Ui";
+import { notify } from "./kit";
 import { useI18n } from "@/lib/i18n/I18nContext";
 
 function ProductThumb({ src, name }) {
@@ -28,7 +29,7 @@ function ProductThumb({ src, name }) {
     return (
       <div
         aria-hidden="true"
-        className="w-12 h-12 rounded-xl flex-none bg-gradient-to-br from-orange-100 to-amber-200 text-orange-600 font-extrabold flex items-center justify-center text-sm shadow-inner"
+        className="w-12 h-12 rounded-xl flex-none bg-brand-50 text-brand-700 font-extrabold flex items-center justify-center text-sm shadow-inner"
       >
         {name?.charAt(0)?.toUpperCase() || "P"}
       </div>
@@ -55,7 +56,10 @@ export default function AvailabilityModal({ onClose }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [actionError, setActionError] = useState("");
+  // Action errors are reported as toasts (shared notification system)
+  const setActionError = (msg) => {
+    if (msg) notify.error(msg);
+  };
 
   // In-flight updates
   const [busyIds, setBusyIds] = useState(new Set());
@@ -267,11 +271,10 @@ export default function AvailabilityModal({ onClose }) {
       
 
         {/* Global Action / Error Messages */}
-        {actionError && <ErrorBox message={actionError} />}
         {error && <ErrorBox message={error} onRetry={() => loadData()} />}
 
-        {/* Search, Filter & Tabs Bar */}
-        <div className="space-y-3 pt-1">
+        {/* Search, Filter & Tabs Bar — stays visible while the list scrolls (single scroll area) */}
+        <div className="sticky top-0 z-10 -mx-5 -mt-4 space-y-3 border-b border-gray-100 bg-white/95 px-5 pt-4 pb-3 backdrop-blur">
           {/* Main Controls row */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             {/* View Switch: Products vs Option Groups */}
@@ -370,7 +373,7 @@ export default function AvailabilityModal({ onClose }) {
                 onClick={() => setSelectedCategory("")}
                 className={`shrink-0 px-3 py-1.5 rounded-full text-xs transition active:scale-95 ${
                   selectedCategory === ""
-                    ? "bg-orange-500 text-white font-extrabold shadow-sm"
+                    ? "bg-primary text-primary-foreground font-extrabold shadow-sm"
                     : "bg-gray-100 text-gray-700 hover:bg-gray-200 font-semibold"
                 }`}
               >
@@ -383,7 +386,7 @@ export default function AvailabilityModal({ onClose }) {
                   onClick={() => setSelectedCategory(c.id)}
                   className={`shrink-0 px-3 py-1.5 rounded-full text-xs transition active:scale-95 ${
                     selectedCategory === c.id
-                      ? "bg-orange-500 text-white font-extrabold shadow-sm"
+                      ? "bg-primary text-primary-foreground font-extrabold shadow-sm"
                       : "bg-gray-100 text-gray-700 hover:bg-gray-200 font-semibold"
                   }`}
                 >
@@ -403,7 +406,7 @@ export default function AvailabilityModal({ onClose }) {
                 <button
                   type="button"
                   onClick={() => expandAll(filteredProducts.map((p) => p.id))}
-                  className="font-semibold text-orange-600 hover:underline"
+                  className="font-semibold text-brand-700 hover:underline"
                 >
                   {t("Admin.availability.expandAll", {}, "Tout déplier")}
                 </button>
@@ -421,7 +424,7 @@ export default function AvailabilityModal({ onClose }) {
         </div>
 
         {/* Content Area */}
-        <div className="max-h-[56vh] overflow-y-auto pr-1 space-y-3">
+        <div className="space-y-3">
           {loading ? (
             <div className="space-y-3 py-6">
               {[0, 1, 2, 3].map((i) => (
@@ -484,7 +487,7 @@ export default function AvailabilityModal({ onClose }) {
                             )}
                           </div>
                           <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-500">
-                            <span className="font-black text-orange-600">
+                            <span className="font-black text-brand-700">
                               {formatPrice(p.price)}
                             </span>
                             {pGroups.length > 0 && (
@@ -520,7 +523,7 @@ export default function AvailabilityModal({ onClose }) {
                         {/* Product toggle */}
                         <div className="flex items-center gap-1.5">
                           {isProductBusy && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-500" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-600" />
                           )}
                           <Toggle
                             checked={p.available}
@@ -540,7 +543,7 @@ export default function AvailabilityModal({ onClose }) {
                             title={isExpanded ? t("Admin.availability.collapseOptions", {}, "Replier les options") : t("Admin.availability.expandOptions", {}, "Déplier les options")}
                           >
                             {isExpanded ? (
-                              <ChevronDown className="w-4 h-4 text-orange-600" />
+                              <ChevronDown className="w-4 h-4 text-brand-700" />
                             ) : (
                               <ChevronRight className="w-4 h-4 rtl-flip" />
                             )}
@@ -609,7 +612,7 @@ export default function AvailabilityModal({ onClose }) {
                                           {o.available ? t("Admin.availability.dispo", {}, "Dispo") : t("Admin.availability.rupture", {}, "Rupture")}
                                         </span>
                                         {isOptionBusy && (
-                                          <Loader2 className="w-3 h-3 animate-spin text-orange-500" />
+                                          <Loader2 className="w-3 h-3 animate-spin text-brand-600" />
                                         )}
                                         <Toggle
                                           checked={o.available}
@@ -654,7 +657,7 @@ export default function AvailabilityModal({ onClose }) {
                       <div>
                         <h4 className="font-extrabold text-sm text-gray-900">{g.name}</h4>
                         <div className="flex items-center gap-2 mt-1 flex-wrap">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200">
                             {g.selection === "SINGLE"
                               ? t("Admin.options.singleChoice", {}, "Choix unique")
                               : t("Admin.options.multipleChoices", {}, "Choix multiple")}
@@ -707,7 +710,7 @@ export default function AvailabilityModal({ onClose }) {
                                 {o.available ? t("Admin.availability.available", {}, "Disponible") : t("Admin.availability.outOfStock", {}, "Épuisé")}
                               </span>
                               {isOptionBusy && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-500" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-600" />
                               )}
                               <Toggle
                                 checked={o.available}

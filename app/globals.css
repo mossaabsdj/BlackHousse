@@ -53,6 +53,18 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+
+  /* Brand scale: driven by the admin theme (Settings → Apparence) */
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
 }
 
 :root {
@@ -88,6 +100,145 @@
   --sidebar-ring: oklch(0.708 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
+
+  /* Default brand scale (orange). Overridden per admin theme below. */
+  --brand-50: #fff7ed;
+  --brand-100: #ffedd5;
+  --brand-200: #fed7aa;
+  --brand-300: #fdba74;
+  --brand-400: #fb923c;
+  --brand-500: #f97316;
+  --brand-600: #ea580c;
+  --brand-700: #c2410c;
+  --brand-800: #9a3412;
+  --brand-900: #7c2d12;
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin theme presets — selected in Admin › Paramètres, persisted in  */
+/* localStorage and applied as <html data-admin-theme="…">.            */
+/* Every theme is the same 10-step scale (50 → 900); only the hue      */
+/* changes. Roles, identical for every theme:                          */
+/*   600 buttons / solid surfaces   700 hover / pressed                */
+/*   500 focus ring                 50–100 tinted backgrounds          */
+/*   200 borders on tinted areas    800–900 sidebar gradient end       */
+/* Radius: controls & buttons rounded-xl · cards rounded-2xl ·         */
+/*         badges rounded-full · dialogs rounded-2xl                   */
+/* ------------------------------------------------------------------ */
+html[data-admin-theme="cyan"] {
+  --brand-50: #ecfeff; --brand-100: #cffafe; --brand-200: #a5f3fc; --brand-300: #67e8f9;
+  --brand-400: #22d3ee; --brand-500: #06b6d4; --brand-600: #0891b2; --brand-700: #0e7490;
+  --brand-800: #155e75; --brand-900: #164e63;
+}
+html[data-admin-theme="blue"] {
+  --brand-50: #eff6ff; --brand-100: #dbeafe; --brand-200: #bfdbfe; --brand-300: #93c5fd;
+  --brand-400: #60a5fa; --brand-500: #3b82f6; --brand-600: #2563eb; --brand-700: #1d4ed8;
+  --brand-800: #1e40af; --brand-900: #1e3a8a;
+}
+html[data-admin-theme="green"] {
+  --brand-50: #ecfdf5; --brand-100: #d1fae5; --brand-200: #a7f3d0; --brand-300: #6ee7b7;
+  --brand-400: #34d399; --brand-500: #10b981; --brand-600: #059669; --brand-700: #047857;
+  --brand-800: #065f46; --brand-900: #064e3b;
+}
+html[data-admin-theme="purple"] {
+  --brand-50: #f5f3ff; --brand-100: #ede9fe; --brand-200: #ddd6fe; --brand-300: #c4b5fd;
+  --brand-400: #a78bfa; --brand-500: #8b5cf6; --brand-600: #7c3aed; --brand-700: #6d28d9;
+  --brand-800: #5b21b6; --brand-900: #4c1d95;
+}
+/* Fast-food palettes */
+html[data-admin-theme="red"] {
+  --brand-50: #fef2f2; --brand-100: #fee2e2; --brand-200: #fecaca; --brand-300: #fca5a5;
+  --brand-400: #f87171; --brand-500: #ef4444; --brand-600: #dc2626; --brand-700: #b91c1c;
+  --brand-800: #991b1b; --brand-900: #7f1d1d;
+}
+html[data-admin-theme="amber"] {
+  --brand-50: #fffbeb; --brand-100: #fef3c7; --brand-200: #fde68a; --brand-300: #fcd34d;
+  --brand-400: #fbbf24; --brand-500: #f59e0b; --brand-600: #d97706; --brand-700: #b45309;
+  --brand-800: #92400e; --brand-900: #78350f;
+}
+html[data-admin-theme="brown"] {
+  --brand-50: #fdf8f3; --brand-100: #f6ebdd; --brand-200: #ecd3b8; --brand-300: #dfb48c;
+  --brand-400: #cd8f5f; --brand-500: #b8703f; --brand-600: #9a5730; --brand-700: #7d4428;
+  --brand-800: #643724; --brand-900: #4f2c1f;
+}
+/* orange = the :root scale above */
+
+/* Inside the admin, shadcn tokens follow the brand. */
+html[data-admin-theme] {
+  --primary: var(--brand-600);
+  --primary-foreground: #ffffff;
+  --ring: var(--brand-500);
+  --chart-1: var(--brand-600);
+  --chart-2: #ef4444;
+  --chart-3: #10b981;
+  --chart-4: #3b82f6;
+  --chart-5: #a855f7;
+
+  /* Sidebar: vertical brand gradient 600 → 900, white content */
+  --sidebar: var(--brand-800);
+  --sidebar-foreground: rgb(255 255 255 / 0.9);
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: var(--brand-700);
+  --sidebar-accent: rgb(255 255 255 / 0.12);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 0.14);
+  --sidebar-ring: rgb(255 255 255 / 0.6);
+  --sidebar-gradient: linear-gradient(180deg, var(--brand-600) 0%, var(--brand-900) 100%);
+
+  /* Brand-coloured scrollbars */
+  scrollbar-color: var(--brand-300) transparent;
+}
+
+html[data-admin-theme] [data-sidebar="sidebar"] {
+  background-color: var(--sidebar);
+  background-image: var(--sidebar-gradient);
+}
+
+html[data-admin-theme] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--brand-300) transparent;
+}
+html[data-admin-theme] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-admin-theme] ::-webkit-scrollbar-track { background: transparent; }
+html[data-admin-theme] ::-webkit-scrollbar-thumb {
+  background-color: var(--brand-300);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+html[data-admin-theme] ::-webkit-scrollbar-thumb:hover { background-color: var(--brand-500); }
+html[data-admin-theme] [data-sidebar="sidebar"] * { scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+
+/* Admin control shape + colour roles (see the theme notes above) */
+html[data-admin-theme] :is([data-slot="button"], [data-slot="input"], [data-slot="select-trigger"]).rounded-md {
+  border-radius: 0.75rem;
+}
+html[data-admin-theme] :is(button, a).bg-primary:not(:disabled):hover {
+  background-color: var(--brand-700);
+}
+
+/* Soft brand-tinted page background */
+.admin-page-bg {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(1200px 420px at 0% 0%, color-mix(in oklab, var(--brand-100) 70%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklab, var(--brand-50) 80%, #ffffff) 0%, #f8fafc 360px);
+  background-repeat: no-repeat;
+}
+
+/* Optional form fields look recessed until the user focuses / fills them */
+.admin-optional:not(:focus):placeholder-shown {
+  background-color: #f4f4f5;
+  border-color: #e4e4e7;
+}
+.admin-optional:not(:focus):placeholder-shown::placeholder {
+  color: #a1a1aa;
+}
+
+/* Visible keyboard focus for every interactive element in the admin */
+html[data-admin-theme] :is(button, a, [role="button"], [role="switch"], [role="tab"], summary):focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
 }
 
 .dark {
@@ -197,3 +348,23 @@ html[dir="rtl"] [role="switch"] .translate-x-0\.5 {
 }
 
 
+
+/* Mirror the sidebar toggle icon in RTL */
+html[dir="rtl"] [data-sidebar="trigger"] svg {
+  transform: scaleX(-1);
+}
+
+/* Admin sidebar: 280px open / 80px collapsed, larger items and icons */
+@layer utilities {
+  html[data-admin-theme] [data-sidebar="sidebar"] [data-sidebar="menu-button"] > svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  html[data-admin-theme] [data-collapsible="icon"] [data-sidebar="menu-button"] {
+    width: 3rem !important;
+    height: 3rem !important;
+    padding: 0 !important;
+    justify-content: center;
+    margin-inline: auto;
+  }
+}

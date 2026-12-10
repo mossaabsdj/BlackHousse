@@ -89,12 +89,12 @@ export default function AdminNotificationToggle({ compact = false }) {
         onClick={() => setOpen((prev) => !prev)}
         aria-label={t("Admin.notifications.panelAria", {}, "Gérer les notifications de commandes")}
         title={isSubscribed ? t("Admin.notifications.activeTitle", {}, "Notifications de commandes actives") : t("Admin.notifications.inactiveTitle", {}, "Activer les notifications push")}
-        className={`relative flex items-center gap-2 rounded-xl transition active:scale-95 border ${
+        className={`relative flex items-center gap-2 rounded-lg transition border ${
           compact
-            ? "p-2 " +
+            ? "size-9 justify-center " +
               (isSubscribed
-                ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white")
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:text-gray-900")
             : "px-3 py-1.5 text-xs font-semibold " +
               (isSubscribed
                 ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
@@ -102,9 +102,9 @@ export default function AdminNotificationToggle({ compact = false }) {
         }`}
       >
         {loading ? (
-          <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+          <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
         ) : isSubscribed ? (
-          <BellRing className="w-4 h-4 text-emerald-500 animate-pulse" />
+          <BellRing className="w-4 h-4 text-emerald-600" />
         ) : (
           <BellOff className="w-4 h-4 opacity-70" />
         )}
@@ -133,7 +133,7 @@ export default function AdminNotificationToggle({ compact = false }) {
               setStatusError("");
             }}
           />
-          <div className="absolute end-0 mt-2 w-80 sm:w-96 p-4 rounded-2xl bg-white border border-gray-200 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 space-y-3">
+          <div className="absolute end-0 mt-2 w-[calc(100vw-2rem)] max-w-96 p-4 rounded-2xl bg-white border border-gray-200 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <div className="flex items-center gap-2">
                 <div
@@ -214,7 +214,7 @@ export default function AdminNotificationToggle({ compact = false }) {
                     type="button"
                     onClick={handleSendTest}
                     disabled={testing}
-                    className="w-full py-2 px-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs transition flex items-center justify-center gap-2 shadow-sm shadow-orange-500/20 disabled:opacity-60"
+                    className="w-full py-2 px-3 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs transition flex items-center justify-center gap-2 shadow-sm shadow-black/5 disabled:opacity-60"
                   >
                     {testing ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -238,7 +238,7 @@ export default function AdminNotificationToggle({ compact = false }) {
                   type="button"
                   onClick={handleSubscribe}
                   disabled={loading}
-                  className="w-full py-2.5 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs transition flex items-center justify-center gap-2 shadow-md shadow-orange-500/25 disabled:opacity-60"
+                  className="w-full py-2.5 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold text-xs transition flex items-center justify-center gap-2 shadow-md shadow-black/5 disabled:opacity-60"
                 >
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

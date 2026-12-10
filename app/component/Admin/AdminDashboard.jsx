@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { signOut } from "next-auth/react";
 import {
   ShoppingBag,
@@ -12,23 +12,47 @@ import {
   Sliders,
   Layers,
   Truck,
-  Database,
-  Menu,
-  X,
   ExternalLink,
   ShieldCheck,
-  ChevronRight,
   LogOut,
-  Calendar,
-  PanelLeftClose,
-  PanelLeftOpen,
   MessageSquareQuote,
+  Settings,
+  Loader2,
+  ChevronDown,
+  Menu,
+  X,
 } from "lucide-react";
-import { useMemo } from "react";
-import { useI18n } from "@/lib/i18n/I18nContext";
-import LanguageSwitcher from "../LanguageSwitcher";
-import { api, formatPrice } from "./adminApi";
-import { card, btnPrimary } from "./Ui";
+import { useI18n, LOCALE_META, SUPPORTED_LOCALES } from "@/lib/i18n/I18nContext";
+import { usePushNotifications } from "@/lib/Firebase";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { api } from "./adminApi";
+import { AdminThemeProvider, AdminToaster, Surface } from "./kit";
 import OrdersPanel from "./Orderspanel";
 import OrdersHistoryPanel from "./OrdersHistoryPanel";
 import FinancePanel from "./FinancePanel";
@@ -36,9 +60,8 @@ import ExpensesPanel from "./ExpensesPanel";
 import ProductsPanel from "./Productspanel";
 import OptionGroupsPanel from "./Optiongroupspanel";
 import SimplePanel from "./Simplepanel";
-import DatabaseBackupPanel from "./DatabaseBackupPanel";
 import FeedbackPanel from "./FeedbackPanel";
-import AdminNotificationToggle from "./AdminNotificationToggle";
+import SettingsPanel from "./SettingsPanel";
 
 const NAV_GROUPS_CONFIG = [
   {
@@ -72,27 +95,34 @@ const NAV_GROUPS_CONFIG = [
     key: "system",
     defaultTitle: "Système & Données",
     items: [
-      { id: "database", key: "database", defaultLabel: "Sauvegarde BDD (JSON)", icon: Database },
+      { id: "settings", key: "settings", defaultLabel: "Paramètres", icon: Settings },
     ],
   },
 ];
+
+const KNOWN_TABS = NAV_GROUPS_CONFIG.flatMap((g) => g.items.map((i) => i.id));
+const SIDEBAR_KEY = "blackhousse:adminSidebarOpen";
+const GROUPS_KEY = "blackhousse:adminNavGroupsClosed";
 
 function Categories() {
   const { t } = useI18n();
   return (
     <SimplePanel
+      icon={Layers}
       title={t("Admin.simple.categoriesTitle", {}, "Catégories")}
+      description={t("Admin.simple.categoriesSubtitle", {}, "Organisez le menu en sections. L'ordre d'affichage définit leur position sur le site.")}
       url="/api/admin/categories"
       addLabel={t("Admin.simple.addCategory", {}, "Ajouter une catégorie")}
+      entityLabel={t("Admin.simple.category", {}, "Catégorie")}
       blank={{ sortOrder: "0" }}
       columns={[
-        { key: "name", label: t("Admin.simple.name", {}, "Nom") },
-        { key: "productCount", label: t("Admin.nav.products", {}, "Produits") },
-        { key: "sortOrder", label: t("Admin.simple.sortOrder", {}, "Ordre") },
+        { key: "name", label: t("Admin.simple.name", {}, "Nom"), sortable: true },
+        { key: "productCount", label: t("Admin.nav.products", {}, "Produits"), align: "end", sortable: true },
+        { key: "sortOrder", label: t("Admin.simple.sortOrder", {}, "Ordre"), align: "end", sortable: true, hideBelow: "sm" },
       ]}
       fields={[
-        { key: "name", label: t("Admin.simple.name", {}, "Nom"), type: "text" },
-        { key: "sortOrder", label: t("Admin.simple.sortOrder", {}, "Ordre d'affichage"), type: "int", hint: t("Admin.simple.sortOrderHint", {}, "Plus petit = affiché en premier") },
+        { key: "name", label: t("Admin.simple.name", {}, "Nom"), type: "text", required: true, maxLength: 80 },
+        { key: "sortOrder", label: t("Admin.simple.sortOrder", {}, "Ordre d'affichage"), type: "int", optional: true, hint: t("Admin.simple.sortOrderHint", {}, "Plus petit = affiché en premier") },
         { key: "isActive", label: t("Admin.simple.active", {}, "Visible sur le menu"), type: "switch" },
       ]}
       describeDelete={(c) => t("Admin.simple.deleteCategoryDesc", { name: c.name }, `Supprimer la catégorie « ${c.name} » ?`)}
@@ -104,36 +134,42 @@ function Municipalities() {
   const { t, formatPrice } = useI18n();
   return (
     <SimplePanel
+      icon={Truck}
       title={t("Admin.simple.municipalitiesTitle", {}, "Municipalités de livraison")}
+      description={t("Admin.simple.municipalitiesSubtitle", {}, "Zones desservies et frais de livraison appliqués aux commandes.")}
       url="/api/admin/municipalities"
       addLabel={t("Admin.simple.addMunicipality", {}, "Ajouter une municipalité")}
+      entityLabel={t("Admin.simple.municipality", {}, "Municipalité")}
       blank={{ sortOrder: "0", deliveryFee: "" }}
       columns={[
-        { key: "name", label: t("Admin.simple.name", {}, "Municipalité") },
+        { key: "name", label: t("Admin.simple.name", {}, "Municipalité"), sortable: true },
         {
           key: "deliveryFee",
           label: t("Admin.simple.deliveryFee", {}, "Frais de livraison"),
+          align: "end",
+          sortable: true,
           render: (m) =>
             m.deliveryFee == null ? (
               <span className="text-gray-400">{t("Admin.simple.undefinedFee", {}, "non défini")}</span>
             ) : m.deliveryFee === 0 ? (
-              t("common.free", {}, "Gratuit")
+              <span className="font-medium text-emerald-700">{t("common.free", {}, "Gratuit")}</span>
             ) : (
-              formatPrice(m.deliveryFee)
+              <span className="font-medium text-gray-900">{formatPrice(m.deliveryFee)}</span>
             ),
         },
-        { key: "orderCount", label: t("Admin.nav.orders", {}, "Commandes") },
+        { key: "orderCount", label: t("Admin.nav.orders", {}, "Commandes"), align: "end", sortable: true, hideBelow: "sm" },
       ]}
       fields={[
-        { key: "name", label: t("Admin.simple.name", {}, "Nom de la municipalité"), type: "text" },
+        { key: "name", label: t("Admin.simple.name", {}, "Nom de la municipalité"), type: "text", required: true, maxLength: 80 },
         {
           key: "deliveryFee",
           label: t("Admin.simple.deliveryFee", {}, "Frais de livraison (DA)"),
           type: "int",
           nullable: true,
+          optional: true,
           hint: t("Admin.simple.deliveryFeeHint", {}, "Vide = aucun frais configuré · 0 = livraison gratuite"),
         },
-        { key: "sortOrder", label: t("Admin.simple.sortOrder", {}, "Ordre d'affichage"), type: "int" },
+        { key: "sortOrder", label: t("Admin.simple.sortOrder", {}, "Ordre d'affichage"), type: "int", optional: true },
         { key: "isActive", label: t("Admin.simple.active", {}, "Livraison active"), type: "switch" },
       ]}
       describeDelete={(m) => t("Admin.simple.deleteMunicipalityDesc", { name: m.name }, `Supprimer « ${m.name} » ? Les anciennes commandes gardent leur copie du nom.`)}
@@ -141,25 +177,286 @@ function Municipalities() {
   );
 }
 
-export default function AdminDashboard() {
-  const { t, locale, isRTL } = useI18n();
-  const [gate, setGate] = useState({ status: "loading" });
-  const [tab, setTab] = useState("orders");
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  // Desktop sidebar collapsed by default (icons only)
-  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+/* ------------------------------------------------------------------ */
+/* Sidebar                                                             */
+/* ------------------------------------------------------------------ */
+function useOpenGroups() {
+  // Which nav families are expanded (persisted). Unknown keys default to open.
+  const [closed, setClosed] = useState(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(GROUPS_KEY) || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = useCallback((key) => {
+    setClosed((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      try {
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+  return [closed, toggle];
+}
 
-  const handleLogout = () => {
-    signOut({ callbackUrl: "/Login" });
+/** Footer icon button of the sidebar (tooltip + accessible name). */
+function FooterButton({ label, tooltipSide, className, children, ...props }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          className={
+            "flex h-11 w-full items-center justify-center rounded-xl text-white transition group-data-[collapsible=icon]:size-12 " +
+            (className || "bg-white/15 hover:bg-white/25")
+          }
+          {...props}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side={tooltipSide}>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function AdminSidebar({ navGroups, tab, onNavigate, me, side, isRTL }) {
+  const { t, locale, setLocale } = useI18n();
+  const { isMobile, setOpenMobile, state, toggleSidebar } = useSidebar();
+  const [closedGroups, toggleGroup] = useOpenGroups();
+  const collapsed = state === "collapsed" && !isMobile;
+  const initials = me?.email?.slice(0, 2).toUpperCase() || "AD";
+  const tooltipSide = isRTL ? "left" : "right";
+  const footerTipSide = collapsed ? tooltipSide : "top";
+  const toggleLabel = collapsed ? t("Admin.expandSidebar", {}, "Agrandir le menu") : t("Admin.collapseSidebar", {}, "Réduire le menu");
+  const currentLocale = LOCALE_META[locale] || LOCALE_META.fr;
+
+  const go = (id) => {
+    onNavigate(id);
+    if (isMobile) setOpenMobile(false);
   };
+
+  return (
+    <Sidebar side={side} collapsible="icon" className="border-0 shadow-xl shadow-black/15">
+      {/* Brand + collapse toggle */}
+      <SidebarHeader className="border-b border-white/15 px-4 py-5 group-data-[collapsible=icon]:px-0">
+        <div className="flex items-center gap-3 group-data-[collapsible=icon]:justify-center">
+          <span className="flex size-11 flex-none items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25 group-data-[collapsible=icon]:hidden">
+            <Image src="/images/logo.png" width={28} height={28} alt="BlackHousse" className="object-contain" />
+          </span>
+          <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+            <p className="truncate text-lg font-extrabold leading-tight tracking-tight text-white">BlackHousse</p>
+            <p className="truncate text-xs text-white/70">{t("Admin.dashboardTitle", {}, "Administration")}</p>
+          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label={isMobile ? t("common.close", {}, "Fermer") : toggleLabel}
+                className="flex size-11 flex-none items-center justify-center rounded-xl border-2 border-white/70 text-white transition hover:bg-white/15"
+              >
+                {isMobile ? <X className="size-5" /> : <Menu className="size-5" />}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side={tooltipSide}>{t("Admin.toggleSidebar", {}, "Afficher / masquer le menu (Ctrl+B)")}</TooltipContent>
+          </Tooltip>
+        </div>
+      </SidebarHeader>
+
+      {/* Navigation: one collapsible section per family (icons only when the sidebar is collapsed) */}
+      <SidebarContent className="gap-0 px-2 py-3 group-data-[collapsible=icon]:px-0">
+        {navGroups.map((group, index) => {
+          const open = collapsed || !closedGroups.includes(group.key);
+          const hasActive = group.items.some((i) => i.id === tab);
+          const panelId = `admin-nav-${group.key}`;
+          return (
+            <SidebarGroup key={group.key} className="py-1 group-data-[collapsible=icon]:py-0.5">
+              {index > 0 && <div className="mx-auto my-1.5 hidden h-px w-8 bg-white/20 group-data-[collapsible=icon]:block" aria-hidden="true" />}
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.key)}
+                aria-expanded={open}
+                aria-controls={panelId}
+                className="flex h-8 w-full items-center gap-2 rounded-lg px-3 text-[11px] font-bold uppercase tracking-widest text-white/60 transition hover:bg-white/10 hover:text-white group-data-[collapsible=icon]:hidden"
+              >
+                <span className="min-w-0 flex-1 truncate text-start">{group.title}</span>
+                {!open && hasActive && <span className="size-1.5 rounded-full bg-white" aria-hidden="true" />}
+                <ChevronDown className={"size-4 flex-none transition-transform duration-200 " + (open ? "" : (isRTL ? "rotate-90" : "-rotate-90"))} aria-hidden="true" />
+              </button>
+              <div
+                id={panelId}
+                className={"grid transition-[grid-template-rows,opacity] duration-200 ease-out " + (open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}
+                inert={open ? undefined : true}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <SidebarGroupContent className="pt-1">
+                    <SidebarMenu className="gap-1">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const active = tab === item.id;
+                        return (
+                          <SidebarMenuItem key={item.id}>
+                            <SidebarMenuButton
+                              isActive={active}
+                              onClick={() => go(item.id)}
+                              tooltip={{ children: item.label, side: tooltipSide }}
+                              aria-current={active ? "page" : undefined}
+                              className={
+                                "relative h-11 gap-3 rounded-xl px-3.5 text-start text-[15px] font-semibold text-white/85 " +
+                                "hover:bg-white/10 hover:text-white active:bg-white/15 active:text-white " +
+                                "data-[active=true]:bg-gradient-to-r data-[active=true]:from-brand-400 data-[active=true]:to-brand-500 " +
+                                "data-[active=true]:font-bold data-[active=true]:text-white data-[active=true]:shadow-lg data-[active=true]:shadow-black/15 " +
+                                "data-[active=true]:hover:text-white rtl:data-[active=true]:bg-gradient-to-l " +
+                                "before:absolute before:inset-y-2 before:start-0 before:w-1 before:rounded-e-full before:bg-white before:opacity-0 data-[active=true]:before:opacity-100 " +
+                                "group-data-[collapsible=icon]:before:hidden"
+                              }
+                            >
+                              <Icon />
+                              <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
+                            </SidebarMenuButton>
+                          </SidebarMenuItem>
+                        );
+                      })}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </div>
+              </div>
+            </SidebarGroup>
+          );
+        })}
+      </SidebarContent>
+
+      {/* Account + Settings / Backup / Language / Logout */}
+      <SidebarFooter className="gap-3 border-t border-white/15 p-4 group-data-[collapsible=icon]:px-0">
+        <div className="flex items-center gap-3 group-data-[collapsible=icon]:hidden">
+          <span className="flex size-9 flex-none items-center justify-center rounded-full bg-white/15 text-xs font-bold text-white ring-1 ring-white/25">
+            {initials}
+          </span>
+          <span className="grid min-w-0 flex-1 leading-tight">
+            <span className="truncate text-xs font-semibold text-white">{me?.email}</span>
+            <span className="flex items-center gap-1 text-[11px] text-white/65">
+              <ShieldCheck className="size-3" aria-hidden="true" />
+              {t("Admin.roleAdmin", {}, "Administrateur")}
+            </span>
+          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link
+                href="/"
+                aria-label={t("Admin.viewSite", {}, "Voir le site")}
+                className="flex size-8 flex-none items-center justify-center rounded-lg text-white/70 transition hover:bg-white/15 hover:text-white"
+              >
+                <ExternalLink className="size-4" />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent side="top">{t("Admin.viewSite", {}, "Voir le site")}</TooltipContent>
+          </Tooltip>
+        </div>
+        <div className="grid grid-cols-3 gap-2 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:grid-cols-1">
+          <FooterButton
+            label={t("Admin.nav.settings", {}, "Paramètres")}
+            tooltipSide={footerTipSide}
+            onClick={() => go("settings")}
+            aria-current={tab === "settings" ? "page" : undefined}
+            className={tab === "settings" ? "bg-white/30" : undefined}
+          >
+            <Settings className="size-5" />
+          </FooterButton>
+          <DropdownMenu dir={isRTL ? "rtl" : "ltr"}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t("Admin.settings.language", {}, "Langue")}
+                    className="flex h-11 w-full items-center justify-center gap-1 rounded-xl bg-white/15 text-white transition hover:bg-white/25 data-[state=open]:bg-white/30 group-data-[collapsible=icon]:size-12"
+                  >
+                    <span className="text-base leading-none" aria-hidden="true">{currentLocale.flag}</span>
+                    <span className="text-[11px] font-bold uppercase group-data-[collapsible=icon]:hidden">{locale}</span>
+                  </button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side={footerTipSide}>{t("Admin.settings.language", {}, "Langue")}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent side={collapsed ? tooltipSide : "top"} align={collapsed ? "end" : "center"} sideOffset={8} className="min-w-44 rounded-xl">
+              <DropdownMenuLabel className="text-xs font-medium text-gray-500">{t("Admin.settings.language", {}, "Langue")}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={locale} onValueChange={setLocale}>
+                {SUPPORTED_LOCALES.map((code) => (
+                  <DropdownMenuRadioItem key={code} value={code} className="cursor-pointer gap-2">
+                    <span aria-hidden="true">{LOCALE_META[code].flag}</span>
+                    {LOCALE_META[code].nativeName}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <FooterButton
+            label={t("Admin.logout", {}, "Se déconnecter")}
+            tooltipSide={footerTipSide}
+            onClick={() => signOut({ callbackUrl: "/Login" })}
+            className="bg-red-600/85 shadow-sm hover:bg-red-600"
+          >
+            <LogOut className="size-5 rtl:-scale-x-100" />
+          </FooterButton>
+        </div>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+/** Keeps the admin push registration alive (foreground listener + token rotation) on every tab. */
+function AdminPushKeepAlive() {
+  usePushNotifications({ role: "ADMIN" });
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard                                                           */
+/* ------------------------------------------------------------------ */
+function Dashboard() {
+  const { t, isRTL } = useI18n();
+  const [gate, setGate] = useState({ status: "loading" });
+  const [tab, setTabState] = useState("orders");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  // Restore the desktop sidebar state (expanded / icons only)
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted UI preference
+      if (saved != null) setSidebarOpen(saved === "1");
+    } catch {}
+  }, []);
+  const changeSidebar = useCallback((open) => {
+    setSidebarOpen(open);
+    try {
+      localStorage.setItem(SIDEBAR_KEY, open ? "1" : "0");
+    } catch {}
+  }, []);
 
   // Deep link from push notifications: /Admin?tab=orders&ref=...
   useEffect(() => {
     try {
       const wanted = new URLSearchParams(window.location.search).get("tab");
-      const known = ["orders", "history", "feedback", "finance", "expenses", "products", "options", "categories", "municipalities", "database"];
-      if (wanted && known.includes(wanted)) setTab(wanted);
+      const target = wanted === "database" ? "settings" : wanted; // the backup now lives in Paramètres
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read URL once on mount
+      if (target && KNOWN_TABS.includes(target)) setTabState(target);
+      if (wanted === "database") {
+        setTimeout(() => document.getElementById("backup")?.scrollIntoView({ block: "start" }), 400);
+      }
     } catch {}
+  }, []);
+
+  const setTab = useCallback((id) => {
+    setTabState(id);
+    window.scrollTo({ top: 0 });
   }, []);
 
   useEffect(() => {
@@ -198,414 +495,48 @@ export default function AdminDashboard() {
       error: gate.message || t("Admin.gateError", {}, "Impossible de vérifier l'accès."),
     }[gate.status];
     return (
-      <main className="min-h-screen flex items-center justify-center bg-gray-100 p-6">
-        <div className={`${card} max-w-md w-full p-8 text-center space-y-4`}>
+      <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
+        <Surface className="w-full max-w-md space-y-4 p-8 text-center">
+          {gate.status === "loading" && <Loader2 className="mx-auto size-6 animate-spin text-brand-600" aria-hidden="true" />}
           <p className="text-gray-700" role={gate.status === "loading" ? "status" : "alert"}>
             {text}
           </p>
           {gate.status === "login" && (
-            <a href="/Login" className={`${btnPrimary} inline-block`}>
-              {t("Auth.signInBtn", {}, "Se connecter")}
-            </a>
+            <Button asChild>
+              <a href="/Login">{t("Auth.signInBtn", {}, "Se connecter")}</a>
+            </Button>
           )}
-        </div>
+        </Surface>
       </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 flex flex-col lg:flex-row">
-      {/* ============================================================== */}
-      {/* 1. DESKTOP SIDEBAR (Collapsible, Icons-Only by Default)        */}
-      {/* ============================================================== */}
-      <aside
-        className={`hidden lg:flex flex-col fixed inset-y-0 start-0 z-30 bg-zinc-950 text-zinc-300 border-e border-zinc-800/80 shadow-2xl transition-all duration-300 ease-in-out ${
-          sidebarExpanded ? "w-72" : "w-20"
-        }`}
-      >
-        {/* Brand Header & Toggle */}
-        <div
-          className={`border-b border-zinc-800/80 transition-all duration-300 flex items-center ${
-            sidebarExpanded ? "p-5 justify-between" : "p-4 justify-center"
-          }`}
-        >
-          {sidebarExpanded ? (
-            <>
-              <div className="flex items-center gap-3 min-w-0">
-                <Image src="/images/logo.png" width={30} height={30} alt="BlackHousse" className="object-contain" />
-                <div className="truncate">
-                  <h1 className="font-black text-base text-white tracking-wider uppercase leading-tight truncate">
-                    Black<span className="text-orange-500">Housse</span>
-                  </h1>
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-medium mt-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>{t("Admin.dashboardTitle", {}, "Administration")}</span>
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSidebarExpanded(false)}
-                title={t("Admin.collapseSidebar", {}, "Réduire le menu")}
-                aria-label={t("Admin.collapseSidebar", {}, "Réduire le menu")}
-                className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition flex-none"
-              >
-                <PanelLeftClose className="w-5 h-5 rtl-flip" />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setSidebarExpanded(true)}
-              title={t("Admin.expandSidebar", {}, "Agrandir le menu")}
-              aria-label={t("Admin.expandSidebar", {}, "Agrandir le menu")}
-              className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-all group"
-            >
-              <Image src="/images/logo.png" width={30} height={30} alt="BlackHousse" className="object-contain" />
-              <PanelLeftOpen className="w-5 h-5 text-white hidden group-hover:block rtl-flip" />
-            </button>
-          )}
-        </div>
+    <SidebarProvider
+      open={sidebarOpen}
+      onOpenChange={changeSidebar}
+      className="text-gray-900"
+      style={{ "--sidebar-width": "280px", "--sidebar-width-icon": "80px" }}
+    >
+      <AdminSidebar
+        navGroups={navGroups}
+        tab={tab}
+        onNavigate={setTab}
+        me={gate.me}
+        side={isRTL ? "right" : "left"}
+        isRTL={isRTL}
+      />
 
-        {/* Nav Groups / Items */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 scrollbar-thin scrollbar-thumb-zinc-800">
-          {navGroups.map((group, gIdx) => (
-            <div key={gIdx} className="space-y-1">
-              {sidebarExpanded ? (
-                <p className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-zinc-500 select-none">
-                  {group.title}
-                </p>
-              ) : (
-                gIdx > 0 && <div className="w-8 mx-auto my-2 border-t border-zinc-800/60" />
-              )}
+      <SidebarInset className="admin-page-bg min-w-0">
+        {/* Mobile only: open the menu (no top bar) */}
+        <SidebarTrigger
+          className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] start-3 z-30 size-10 rounded-xl border border-gray-200 bg-white/95 text-gray-700 shadow-md backdrop-blur hover:bg-brand-50 hover:text-brand-700 md:hidden"
+          aria-label={t("Admin.expandSidebar", {}, "Agrandir le menu")}
+        />
+        <AdminPushKeepAlive />
 
-              <div className="space-y-1">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = tab === item.id;
-                  return (
-                    <div key={item.id} className="relative group">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTab(item.id);
-                          setSidebarExpanded(false);
-                        }}
-                        title={!sidebarExpanded ? item.label : undefined}
-                        className={`transition-all duration-200 text-start ${
-                          sidebarExpanded
-                            ? `w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
-                                isActive
-                                  ? "bg-gradient-to-r from-orange-500 to-orange-600 text-white font-bold shadow-lg shadow-orange-500/25 ring-1 ring-orange-400/40"
-                                  : "text-zinc-300 hover:text-white hover:bg-zinc-900"
-                              }`
-                            : `w-12 h-12 mx-auto flex items-center justify-center rounded-2xl ${
-                                isActive
-                                  ? "bg-gradient-to-tr from-orange-500 to-orange-600 text-white shadow-lg shadow-orange-500/30 ring-2 ring-orange-400/50"
-                                  : "text-zinc-400 hover:text-white hover:bg-zinc-900/90"
-                              }`
-                        }`}
-                      >
-                        <div className={`flex items-center gap-3 ${sidebarExpanded ? "min-w-0" : "justify-center"}`}>
-                          <Icon className={`w-5 h-5 flex-none ${isActive ? "text-white" : "text-zinc-400 group-hover:text-white"}`} />
-                          {sidebarExpanded && <span className="truncate text-xs">{item.label}</span>}
-                        </div>
-                        {sidebarExpanded && isActive && (
-                          <ChevronRight className="w-3.5 h-3.5 flex-none opacity-80 rtl-flip" />
-                        )}
-                      </button>
-
-                      {/* Tooltip for Collapsed State */}
-                      {!sidebarExpanded && (
-                        <div
-                          role="tooltip"
-                          className="absolute start-full ms-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-zinc-900 text-white text-xs font-bold rounded-xl shadow-2xl border border-zinc-700/80 whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-150 z-50 flex items-center gap-2"
-                        >
-                          <span>{item.label}</span>
-                          {isActive && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        {/* Footer: User profile & Quick Links */}
-        <div className="p-3 border-t border-zinc-800/80 bg-zinc-950/90 space-y-2">
-          <div className="flex justify-center pb-1">
-            <LanguageSwitcher variant="admin" className={sidebarExpanded ? "w-full" : ""} />
-          </div>
-          {sidebarExpanded ? (
-            <div className="space-y-3">
-              <div className="flex items-center gap-3 px-2 py-1">
-                <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-xs font-bold text-orange-400 flex-none">
-                  {gate.me?.email?.slice(0, 2).toUpperCase() || "AD"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-white truncate">{gate.me?.email}</p>
-                  <div className="flex items-center gap-1 text-[10px] text-zinc-400 font-medium">
-                    <ShieldCheck className="w-3 h-3 text-emerald-500 inline" />
-                    <span>{t("Admin.roleAdmin", {}, "Administrateur")}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-zinc-800/60 flex items-center justify-between gap-2 text-xs">
-                <Link
-                  href="/"
-                  className="flex items-center gap-1.5 text-zinc-400 hover:text-white transition font-medium"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>{t("Admin.viewSite", {}, "Voir le site")}</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="flex items-center gap-1 text-zinc-400 hover:text-red-400 transition"
-                  title={t("Admin.logout", {}, "Se déconnecter")}
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center space-y-2">
-              <div
-                className="relative group w-10 h-10 rounded-xl bg-zinc-800/90 border border-zinc-700 flex items-center justify-center text-xs font-bold text-orange-400 cursor-default"
-                title={gate.me?.email || "Administrateur"}
-              >
-                {gate.me?.email?.slice(0, 2).toUpperCase() || "AD"}
-              </div>
-
-              <Link
-                href="/"
-                className="p-2.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900 transition"
-                title={t("Admin.viewSite", {}, "Voir le site web")}
-              >
-                <ExternalLink className="w-4 h-4" />
-              </Link>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="p-2.5 rounded-xl text-zinc-400 hover:text-red-400 hover:bg-zinc-900 transition"
-                title={t("Admin.logout", {}, "Se déconnecter")}
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
-
-      {/* ============================================================== */}
-      {/* 2. MOBILE TOP BAR HEADER                                       */}
-      {/* ============================================================== */}
-      <header className="lg:hidden sticky top-0 z-30 bg-zinc-950 text-white admin-header-safe-area pb-3 flex items-center justify-between shadow-md border-b border-zinc-800 px-4">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label={t("Admin.openMenu", {}, "Ouvrir le menu")}
-            className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white focus:outline-none"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <div className="flex items-center gap-2">
-            <Image width={30} height={30} src="/images/logo.png" alt="BlackHousse" className="object-contain" />
-            <span className="font-extrabold text-sm uppercase tracking-wider">
-              Black<span className="text-orange-500">Housse</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <LanguageSwitcher variant="admin" />
-          <AdminNotificationToggle compact />
-          <span className="px-2.5 py-1 rounded-full bg-orange-500/20 text-orange-400 text-xs font-bold border border-orange-500/30">
-            {activeItem.label}
-          </span>
-        </div>
-      </header>
-
-      {/* ============================================================== */}
-      {/* 3. MOBILE SLIDE-OVER DRAWER                                    */}
-      {/* ============================================================== */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          {/* Drawer container */}
-          <div className="fixed inset-y-0 start-0 w-72 max-w-[85vw] z-50 shadow-2xl bg-zinc-950 flex flex-col h-full animate-in duration-200">
-            {/* Brand Header */}
-            <div className="p-6 border-b border-zinc-800/80 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Image src="/images/logo.png" width={40} height={40} alt="BlackHousse" className="object-contain" />
-                <div>
-                  <h1 className="font-black text-lg text-white tracking-wider uppercase">
-                    Black<span className="text-orange-500">Housse</span>
-                  </h1>
-                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-300 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>{t("Admin.dashboardTitle", {}, "Console d'Administration")}</span>
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label={t("common.close", {}, "Fermer")}
-                className="p-1.5 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Navigation Groups */}
-            <nav className="flex-1 overflow-y-auto px-4 py-5 space-y-6">
-              {navGroups.map((group, gIdx) => (
-                <div key={gIdx} className="space-y-1.5">
-                  <p className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-zinc-300/80">
-                    {group.title}
-                  </p>
-                  <div className="space-y-1">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = tab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setTab(item.id);
-                            setMobileMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 text-start ${
-                            isActive
-                              ? "bg-gradient-to-r from-orange-500 to-orange-600 text-white font-bold shadow-lg shadow-orange-500/25 ring-1 ring-orange-400/40"
-                              : "text-zinc-300 hover:text-white hover:bg-zinc-900"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 truncate">
-                            <Icon className={`w-4 h-4 flex-none ${isActive ? "text-white" : "text-zinc-400"}`} />
-                            <span className="truncate">{item.label}</span>
-                          </div>
-                          {isActive && <ChevronRight className="w-3.5 h-3.5 flex-none opacity-80 rtl-flip" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </nav>
-
-            {/* Profile Footer */}
-            <div className="p-4 border-t border-zinc-800/80 space-y-3 bg-zinc-950/80">
-              <div className="flex justify-center pb-1">
-                <LanguageSwitcher variant="admin" className="w-full" />
-              </div>
-              <div className="flex items-center gap-3 px-2 py-1">
-                <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-xs font-bold text-orange-400">
-                  {gate.me?.email?.slice(0, 2).toUpperCase() || "AD"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-white truncate">{gate.me?.email}</p>
-                  <div className="flex items-center gap-1 text-[10px] text-zinc-300 font-medium">
-                    <ShieldCheck className="w-3 h-3 text-emerald-500 inline" />
-                    <span>{t("Admin.roleAdmin", {}, "Administrateur")}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-zinc-800/60 flex items-center justify-between gap-2 text-xs">
-                <Link
-                  href="/"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-1.5 text-zinc-300 hover:text-white transition font-medium"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>{t("Admin.viewSite", {}, "Voir le site")}</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    handleLogout();
-                  }}
-                  className="flex items-center gap-1 text-zinc-300 hover:text-red-400 transition"
-                  title={t("Admin.logout", {}, "Se déconnecter")}
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* 4. MAIN CONTENT AREA (Smoothly adjusts to sidebar width)       */}
-      {/* ============================================================== */}
-      <main
-        className={`flex-1 min-h-screen flex flex-col transition-all duration-300 ease-in-out ${
-          sidebarExpanded ? "lg:ps-72" : "lg:ps-20"
-        }`}
-      >
-        {/* Desktop Top Header Bar with Sidebar Toggle */}
-        <header className="hidden lg:flex items-center justify-between px-8 py-4 bg-white border-b border-gray-200 shadow-sm sticky top-0 z-20">
-          <div className="flex items-center gap-3.5">
-            {/* Desktop Toggle Button */}
-            <button
-              type="button"
-              onClick={() => setSidebarExpanded((prev) => !prev)}
-              aria-label={sidebarExpanded ? t("Admin.collapseSidebar", {}, "Réduire la barre latérale") : t("Admin.expandSidebar", {}, "Agrandir la barre latérale")}
-              title={sidebarExpanded ? t("Admin.collapseSidebar", {}, "Réduire la barre latérale") : t("Admin.expandSidebar", {}, "Agrandir la barre latérale")}
-              className="p-2 rounded-xl text-gray-600 hover:text-gray-900 hover:bg-gray-100 border border-gray-200 transition focus:outline-none"
-            >
-              {sidebarExpanded ? (
-                <PanelLeftClose className="w-5 h-5 text-gray-700 rtl-flip" />
-              ) : (
-                <PanelLeftOpen className="w-5 h-5 text-gray-700 rtl-flip" />
-              )}
-            </button>
-
-            <div>
-              <div className="flex items-center gap-2 text-xs text-gray-400 font-medium">
-                <span>{t("Admin.dashboardTitle", {}, "Administration")}</span>
-                <span>/</span>
-                <span className="text-orange-600 font-bold">{activeItem.label}</span>
-              </div>
-              <h2 className="text-xl font-extrabold text-gray-900 mt-0.5">{activeItem.label}</h2>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs">
-            <LanguageSwitcher variant="admin" />
-            <AdminNotificationToggle />
-            <div className="flex items-center gap-1.5 text-gray-500 font-semibold bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-full">
-              <Calendar className="w-3.5 h-3.5 text-orange-500" />
-              <span>
-                {new Date().toLocaleDateString(locale === "ar" ? "ar-DZ" : locale === "en" ? "en-US" : "fr-FR", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
-              </span>
-            </div>
-          </div>
-        </header>
-
-        {/* Dynamic Tab Content View */}
-        <div className="flex-1 px-4 sm:px-6 lg:px-2 py-2 max-w-7xl w-full mx-auto space-y-6">
+        {/* Page content: the window is the only vertical scroller */}
+        <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-16 pb-6 sm:px-6 md:pt-6 lg:px-8">
           {/* Always mounted: the real-time listener (chime, auto-print, auto-confirm)
               must keep running while the admin is on another tab. */}
           <div hidden={tab !== "orders"}>
@@ -619,9 +550,18 @@ export default function AdminDashboard() {
           {tab === "options" && <OptionGroupsPanel />}
           {tab === "categories" && <Categories />}
           {tab === "municipalities" && <Municipalities />}
-          {tab === "database" && <DatabaseBackupPanel />}
+                  {tab === "settings" && <SettingsPanel />}
         </div>
-      </main>
-    </div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+export default function AdminDashboard() {
+  return (
+    <AdminThemeProvider>
+      <Dashboard />
+      <AdminToaster />
+    </AdminThemeProvider>
   );
 }

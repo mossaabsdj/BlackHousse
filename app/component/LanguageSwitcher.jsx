@@ -88,6 +88,62 @@ export default function LanguageSwitcher({ variant = "navbar", className = "" })
     );
   }
 
+  // Admin panel variant (light top bar, theme-aware)
+  if (variant === "panel") {
+    return (
+      <div className={`relative ${className}`} ref={dropdownRef}>
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          aria-expanded={isOpen}
+          aria-haspopup="listbox"
+          aria-label="Changer de langue"
+          title="Langue / Language / اللغة"
+          className="flex h-9 items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 transition"
+        >
+          <span>{currentMeta.flag}</span>
+          <span className="uppercase">{currentMeta.code}</span>
+          <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+        </button>
+
+        {isOpen && (
+          <div
+            role="listbox"
+            className={`absolute top-full mt-1.5 ${
+              isRTL ? "left-0" : "right-0"
+            } z-50 w-40 rounded-xl bg-white border border-gray-200 shadow-lg p-1 space-y-0.5 animate-in fade-in zoom-in-95`}
+          >
+            {SUPPORTED_LOCALES.map((code) => {
+              const item = LOCALE_META[code];
+              const active = locale === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    setLocale(code);
+                    setIsOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-sm transition ${
+                    active ? "bg-brand-50 text-brand-700 font-semibold" : "text-gray-700 hover:bg-gray-100"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span>{item.flag}</span>
+                    <span>{item.nativeName}</span>
+                  </span>
+                  {active && <Check className="w-3.5 h-3.5" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // Admin variant
   if (variant === "admin") {
     return (

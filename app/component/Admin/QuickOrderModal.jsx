@@ -56,8 +56,8 @@ function Chip({ active, disabled, onClick, children, className = "" }) {
       aria-pressed={!!active}
       className={`shrink-0 flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
         active
-          ? "border-orange-500 bg-orange-500 text-white shadow-md shadow-orange-500/30 font-extrabold"
-          : "border-gray-300 bg-white text-gray-800 hover:border-orange-300 hover:bg-orange-50 font-semibold"
+          ? "border-primary bg-primary text-primary-foreground shadow-md shadow-black/5 font-extrabold"
+          : "border-gray-300 bg-white text-gray-800 hover:border-brand-300 hover:bg-brand-50 font-semibold"
       } ${className}`}
     >
       {active && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -130,7 +130,7 @@ function Sheet({ title, onClose, children, footer }) {
         aria-label={title}
         className="w-full sm:max-w-xl max-h-[94vh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-200 bg-gradient-to-r from-orange-50 to-white">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-200 bg-white">
           <h3 className="font-extrabold text-gray-900 text-lg leading-tight truncate">{title}</h3>
           <button
             type="button"
@@ -242,7 +242,7 @@ function OptionsModal({ product, onClose, onAdd }) {
                     <Chip key={o.id} active={active} disabled={!o.available} onClick={() => toggle(g, o)}>
                       <span>{o.name}</span>
                       {o.price > 0 && (
-                        <span className={`text-xs font-bold ${active ? "text-orange-100" : "text-gray-500"}`}>
+                        <span className={`text-xs font-bold ${active ? "text-brand-100" : "text-gray-500"}`}>
                           +{formatPrice(o.price)}
                         </span>
                       )}
@@ -301,10 +301,20 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
 
   useEffect(() => {
     if (items.length > prevLenRef.current && itemsRef.current) {
-      itemsRef.current.scrollTo({ top: itemsRef.current.scrollHeight, behavior: "smooth" });
+      // The cart grows inside the panel's single scroll area: bring the new line into view
+      itemsRef.current.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
     prevLenRef.current = items.length;
   }, [items.length]);
+
+  // Lock the page behind the modal (one scroll context at a time)
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
 
   // Escape closes the main modal (unless the options popup is open: it handles its own)
   useEffect(() => {
@@ -471,7 +481,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
           className="w-full h-full sm:h-[96vh] sm:max-w-[1500px] flex flex-col bg-white sm:rounded-3xl shadow-2xl overflow-hidden"
         >
           {/* ---------- Header ---------- */}
-          <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-gray-200 bg-gradient-to-r from-orange-50 to-white flex-none">
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-gray-200 bg-white flex-none">
             <h2 className="font-extrabold text-gray-900 text-lg truncate">
               {t("Admin.orders.addOrder", {}, "Nouvelle commande")}
             </h2>
@@ -481,11 +491,11 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
               <button
                 type="button"
                 onClick={() => setTab("menu")}
-                className={`px-3 py-1.5 rounded-full transition flex items-center gap-1.5 ${tab === "menu" ? "bg-orange-500 text-white shadow" : "text-gray-600"}`}
+                className={`px-3 py-1.5 rounded-full transition flex items-center gap-1.5 ${tab === "menu" ? "bg-primary text-primary-foreground shadow" : "text-gray-600"}`}
               >
                 {t("Admin.nav.products", {}, "Menu")}
                 {itemCount > 0 && (
-                  <span className={`min-w-5 h-5 px-1 rounded-full text-[10px] flex items-center justify-center ${tab === "menu" ? "bg-white text-orange-600" : "bg-orange-500 text-white"}`}>
+                  <span className={`min-w-5 h-5 px-1 rounded-full text-[10px] flex items-center justify-center ${tab === "menu" ? "bg-white text-brand-700" : "bg-primary text-primary-foreground"}`}>
                     {itemCount}
                   </span>
                 )}
@@ -493,7 +503,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
               <button
                 type="button"
                 onClick={() => setTab("client")}
-                className={`px-3 py-1.5 rounded-full transition ${tab === "client" ? "bg-orange-500 text-white shadow" : "text-gray-600"}`}
+                className={`px-3 py-1.5 rounded-full transition ${tab === "client" ? "bg-primary text-primary-foreground shadow" : "text-gray-600"}`}
               >
                 {t("Admin.history.client", {}, "Client")}
               </button>
@@ -580,8 +590,8 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                           aria-pressed={active}
                           className={`flex items-center justify-center gap-2 rounded-2xl border py-3 font-extrabold text-sm transition active:scale-[0.98] ${
                             active
-                              ? "bg-orange-500 border-orange-500 text-white shadow-lg shadow-orange-500/30"
-                              : "bg-white border-gray-300 text-gray-800 hover:border-orange-300 hover:bg-orange-50"
+                              ? "bg-primary border-primary text-primary-foreground shadow-lg shadow-black/5"
+                              : "bg-white border-gray-300 text-gray-800 hover:border-brand-300 hover:bg-brand-50"
                           }`}
                         >
                           <Icon className="w-5 h-5" />
@@ -599,7 +609,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                       <SectionLabel
                         right={
                           municipalityName && (
-                            <span className="text-[11px] font-bold text-orange-600">
+                            <span className="text-[11px] font-bold text-brand-700">
                               {t("Admin.orders.deliveryFee", { fee: deliveryFee ? formatPrice(deliveryFee) : t("common.free", {}, "Gratuit") })}
                             </span>
                           )
@@ -616,7 +626,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                             else setMunicipalityName(val);
                           }}
                         >
-                          <SelectTrigger className="w-full h-11 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-900 focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 shadow-sm">
+                          <SelectTrigger className="w-full h-11 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-900 focus:ring-2 focus:ring-brand-500/20 focus:border-primary shadow-sm">
                             <SelectValue placeholder={t("OrderingPage.checkout.municipalityPlaceholder", {}, "Sélectionner une commune")} />
                           </SelectTrigger>
                           <SelectContent className="bg-white border border-gray-200 shadow-xl max-h-60 z-[150]">
@@ -624,7 +634,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                               <SelectItem key={m.id} value={m.name} className="py-2.5 cursor-pointer text-sm font-medium">
                                 <div className="flex items-center justify-between w-full gap-4">
                                   <span className="font-semibold text-gray-900">{m.name}</span>
-                                  <span className="text-xs font-bold text-orange-600">
+                                  <span className="text-xs font-bold text-brand-700">
                                     {m.deliveryFee ? `${formatPrice(m.deliveryFee)}` : t("common.free", {}, "Gratuit")}
                                   </span>
                                 </div>
@@ -696,7 +706,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                     <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
                       {t("OrderingPage.cart.total", {}, "Total à payer")}
                     </p>
-                    <p className="text-2xl font-black text-orange-600">{formatPrice(total)}</p>
+                    <p className="text-2xl font-black text-brand-700">{formatPrice(total)}</p>
                   </div>
                   <button
                     type="submit"
@@ -772,8 +782,8 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                           onClick={() => handleSelectProduct(p)}
                           className={`relative aspect-square overflow-hidden rounded-2xl border bg-gray-100 text-start transition hover:shadow-md ${
                             count
-                              ? "border-orange-400 ring-2 ring-orange-400/40"
-                              : "border-gray-200 hover:border-orange-300"
+                              ? "border-brand-400 ring-2 ring-brand-400/40"
+                              : "border-gray-200 hover:border-brand-300"
                           }`}
                         >
                           <ProductImage src={p.image} name={p.name} className="absolute inset-0 w-full h-full" />
@@ -781,7 +791,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                           {/* Name + price over the image */}
                           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-2 pb-2 pt-8">
                             <p className="text-[12px] font-extrabold leading-tight text-white line-clamp-2">{p.name}</p>
-                            <p className="text-xs font-black text-orange-300 mt-0.5">{formatPrice(p.price)}</p>
+                            <p className="text-xs font-black text-brand-300 mt-0.5">{formatPrice(p.price)}</p>
                           </div>
 
                           {/* Has options */}
@@ -807,7 +817,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                                 initial={{ scale: 0.4 }}
                                 animate={{ scale: 1 }}
                                 transition={{ type: "spring", stiffness: 600, damping: 15 }}
-                                className="absolute top-1.5 end-1.5 min-w-6 h-6 px-1.5 rounded-full bg-orange-600 text-white text-xs font-black flex items-center justify-center shadow"
+                                className="absolute top-1.5 end-1.5 min-w-6 h-6 px-1.5 rounded-full bg-primary text-primary-foreground text-xs font-black flex items-center justify-center shadow"
                               >
                                 {count}
                               </motion.span>
@@ -836,7 +846,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                   }
                 >
                   <span className="inline-flex items-center gap-1.5">
-                    <ShoppingBag className="w-3.5 h-3.5 text-orange-500" />
+                    <ShoppingBag className="w-3.5 h-3.5 text-brand-600" />
                     {t("Admin.history.items", {}, "Articles")} ({itemCount})
                   </span>
                 </SectionLabel>
@@ -848,7 +858,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                 ) : (
                   <div
                     ref={itemsRef}
-                    className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-[26vh] lg:max-h-[24vh] overflow-y-auto overflow-x-hidden pe-1"
+                    className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2"
                   >
                     <AnimatePresence initial={false} mode="popLayout">
                       {items.map((it, idx) => (
@@ -865,7 +875,7 @@ export default function QuickOrderModal({ onClose, onOrderCreated }) {
                           <div className="flex-1 min-w-0">
                             <p className="font-bold text-gray-900 text-xs truncate">{it.name}</p>
                             {it.options.length > 0 && (
-                              <p className="text-[10px] font-semibold text-orange-700 truncate">
+                              <p className="text-[10px] font-semibold text-brand-700 truncate">
                                 {it.options.map((o) => o.name).join(", ")}
                               </p>
                             )}

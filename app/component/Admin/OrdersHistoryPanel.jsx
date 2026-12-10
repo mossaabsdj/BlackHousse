@@ -1,26 +1,46 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import {
-  Search,
-  RefreshCw,
-  Calendar,
-  CheckCircle2,
-  XCircle,
-  TrendingUp,
-  PackageCheck,
-  Ban,
-  ArrowRight,
-  Truck,
-  Store,
-  Filter,
-} from "lucide-react";
-import { api, formatDate, formatPrice, useList } from "./adminApi";
-import { Badge, ErrorBox, btnGhost, card, inputClass } from "./Ui";
+import { RefreshCw, Calendar, TrendingUp, PackageCheck, Ban, Truck, Store, Eye, ArrowRightLeft, Phone, History, ListFilter, MapPin, StickyNote } from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { Button } from "@/components/ui/button";
+import { api, useList } from "./adminApi";
+import { Badge, inputClass } from "./Ui";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import {
+  PageShell,
+  PageHeader,
+  StatGrid,
+  StatCard,
+  SearchInput,
+  FilterSelect,
+  FiltersMenu,
+  ResetFiltersButton,
+  AmountBadge,
+  DataTable,
+  AdminDialog,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  notify,
+} from "./kit";
+
+const STATUS_TONE = {
+  CANCELLED: "danger",
+  CANCELED: "danger",
+  DELIVERED: "success",
+  COMPLETED: "success",
+  PICKED_UP: "success",
+  COLLECTED: "success",
+  PENDING: "warning",
+  CONFIRMED: "brand",
+  PREPARING: "warning",
+  READY: "info",
+  OUT_FOR_DELIVERY: "info",
+};
 
 export default function OrdersHistoryPanel() {
-  const { t } = useI18n();
+  const { t, formatPrice, formatDate } = useI18n();
   const [period, setPeriod] = useState("all");
 
   const periodPresets = useMemo(
@@ -45,8 +65,9 @@ export default function OrdersHistoryPanel() {
   const [q, setQ] = useState("");
   const [qDebounced, setQDebounced] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [savingRef, setSavingRef] = useState(null);
-  const [actionError, setActionError] = useState("");
+  const [details, setDetails] = useState(null);
 
   // Debounce text search
   useEffect(() => {
@@ -61,14 +82,14 @@ export default function OrdersHistoryPanel() {
   const dateParams = useMemo(() => {
     const now = new Date();
     if (period === "today") {
-      const t = now.toISOString().slice(0, 10);
-      return { from: t, to: t };
+      const d = now.toISOString().slice(0, 10);
+      return { from: d, to: d };
     }
     if (period === "yesterday") {
       const y = new Date();
       y.setUTCDate(y.getUTCDate() - 1);
-      const t = y.toISOString().slice(0, 10);
-      return { from: t, to: t };
+      const d = y.toISOString().slice(0, 10);
+      return { from: d, to: d };
     }
     if (period === "this_week") {
       const d = new Date();
@@ -86,11 +107,7 @@ export default function OrdersHistoryPanel() {
     return {};
   }, [period, customFrom, customTo]);
 
-  // Query params
-  const params = new URLSearchParams({
-    page: String(page),
-    scope: "history",
-  });
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), scope: "history" });
   if (status) params.set("status", status);
   if (qDebounced) params.set("q", qDebounced);
   if (dateParams.from) params.set("from", dateParams.from);
@@ -101,18 +118,19 @@ export default function OrdersHistoryPanel() {
   const summary = extra.summary || null;
   const statuses = extra.statuses ?? [];
   const allStatuses = extra.allStatuses ?? [];
-  const pages = Math.max(1, Math.ceil((extra.total ?? 0) / (extra.pageSize ?? 20)));
+  const statusLabel = (value) => t(`OrderStatus.${value}`, {}, allStatuses.find((s) => s.value === value)?.label ?? value);
 
   const changeStatus = async (order, next) => {
-    if (next === order.status) return;
-    const label = allStatuses.find((s) => s.value === next)?.label ?? next;
+    if (next === order.status || savingRef) return;
+    const label = statusLabel(next);
     setSavingRef(order.reference);
-    setActionError("");
     try {
       await api.patch(`/api/admin/orders/${order.reference}`, { status: next });
       await reload(true);
+      notify.success(t("Admin.history.statusChanged", { ref: order.reference, status: label }, `${order.reference} → « ${label} »`));
+      setDetails((d) => (d?.reference === order.reference ? { ...d, status: next } : d));
     } catch (err) {
-      setActionError(`${order.reference} → « ${label} » : ${err.message}`);
+      notify.error(`${order.reference} → « ${label} » : ${err.message}`);
     } finally {
       setSavingRef(null);
     }
@@ -123,318 +141,321 @@ export default function OrdersHistoryPanel() {
     return Math.round((summary.completedCount / summary.totalCount) * 100);
   }, [summary]);
 
-  return (
-    <section className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold text-gray-900">{t("Admin.history.title", {}, "Historique des Commandes")}</h2>
-          <p className="text-xs sm:text-sm text-gray-500">
-            {t("Admin.history.subtitle", {}, "Archives des commandes traitées (Livrées, Récupérées ou Annulées)")}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => reload()}
-          className={`${btnGhost} flex items-center gap-2 text-xs sm:text-sm`}
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> {t("Admin.orders.refresh", {}, "Actualiser")}
-        </button>
-      </div>
+  const hasFilters = Boolean(qDebounced || status || period !== "all");
+  const resetFilters = () => {
+    setQ("");
+    setStatus("");
+    setPeriod("all");
+    setPage(1);
+  };
 
-      {/* KPI Summary Cards */}
-      {summary && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className={`${card} p-4 flex items-center gap-4 bg-gradient-to-br from-white to-emerald-50/30 border-emerald-100`}>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center flex-none">
-              <PackageCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">{t("Admin.history.completedOrders", {}, "Commandes Servies")}</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black text-gray-900">{summary.completedCount}</span>
-                <span className="text-xs font-extrabold text-emerald-600">
-                  {formatPrice(summary.completedRevenue)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className={`${card} p-4 flex items-center gap-4 bg-gradient-to-br from-white to-red-50/30 border-red-100`}>
-            <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-500 flex items-center justify-center flex-none">
-              <Ban className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">{t("Admin.history.cancelledOrders", {}, "Commandes Annulées")}</p>
-              <p className="text-2xl font-black text-gray-900">{summary.cancelledCount}</p>
-            </div>
-          </div>
-
-          <div className={`${card} p-4 flex items-center gap-4 bg-gradient-to-br from-white to-blue-50/30 border-blue-100`}>
-            <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center flex-none">
-              <TrendingUp className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">{t("Admin.history.completionRate", {}, "Taux de Réalisation")}</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black text-gray-900">{completionRate}%</span>
-                <span className="text-xs text-gray-500 font-medium">
-                  ({summary.totalCount} total)
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Filter and Period Selection Bar */}
-      <div className={`${card} p-4 space-y-4`}>
-        {/* Preset Period Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-gray-500 flex items-center gap-1.5 mr-1">
-            <Calendar className="w-3.5 h-3.5 text-orange-500" /> {t("Admin.history.periodsLabel", {}, "Période :")}
+  const columns = [
+    {
+      key: "order",
+      header: t("Admin.history.order", {}, "Commande"),
+      cell: (o) => (
+        <div className="flex items-center gap-3">
+          <span
+            className={`flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-bold tabular-nums ${
+              o.status === "CANCELLED" ? "bg-red-50 text-red-700 ring-1 ring-red-100" : "bg-brand-50 text-brand-700 ring-1 ring-brand-100"
+            }`}
+          >
+            {o.dailyNumber != null ? `#${o.dailyNumber}` : "—"}
           </span>
-          {periodPresets.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                setPeriod(p.id);
+          <div className="min-w-0">
+            <p className="whitespace-nowrap font-mono text-xs font-semibold text-gray-900">{o.reference}</p>
+            <p className="whitespace-nowrap text-xs text-gray-500">{formatDate(o.createdAt)}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "customer",
+      header: t("Admin.history.customer", {}, "Client"),
+      cell: (o) => (
+        <div className="min-w-[140px]">
+          <p className="truncate font-medium text-gray-900">{o.customerName}</p>
+          <p dir="ltr" className="text-xs text-gray-500 rtl:text-end">{o.customerPhone}</p>
+        </div>
+      ),
+    },
+    {
+      key: "fulfillment",
+      header: t("Admin.history.type", {}, "Type"),
+      hideBelow: "md",
+      cell: (o) =>
+        o.fulfillment === "delivery" ? (
+          <Badge tone="info" icon={Truck}>{t("Admin.orders.delivery", {}, "Livraison")}</Badge>
+        ) : (
+          <Badge icon={Store}>{t("Admin.orders.pickup", {}, "Retrait")}</Badge>
+        ),
+    },
+    {
+      key: "items",
+      header: t("Admin.history.items", {}, "Articles"),
+      hideBelow: "lg",
+      cell: (o) => {
+        const qty = o.items.reduce((n, it) => n + (it.quantity || 0), 0);
+        return (
+          <span className="line-clamp-1 max-w-[220px] text-xs text-gray-600" title={o.items.map((it) => `${it.quantity}× ${it.name}`).join(", ")}>
+            <span className="font-semibold text-gray-900">{qty}</span> · {o.items.map((it) => it.name).join(", ")}
+          </span>
+        );
+      },
+    },
+    {
+      key: "total",
+      header: t("common.total", {}, "Total"),
+      align: "end",
+      cell: (o) => (
+        <AmountBadge tone={o.status === "CANCELLED" ? "neutral" : "brand"} className={o.status === "CANCELLED" ? "line-through opacity-70" : undefined}>
+          {formatPrice(o.total)}
+        </AmountBadge>
+      ),
+    },
+    {
+      key: "status",
+      header: t("Admin.ui.status", {}, "Statut"),
+      cell: (o) => (
+        <Badge tone={STATUS_TONE[o.status] || "neutral"}>
+          {savingRef === o.reference && <RefreshCw className="size-3 animate-spin" aria-hidden="true" />}
+          {statusLabel(o.status)}
+        </Badge>
+      ),
+    },
+  ];
+
+  return (
+    <PageShell>
+      <PageHeader
+        icon={History}
+        title={t("Admin.history.title", {}, "Historique des commandes")}
+        description={t("Admin.history.subtitle", {}, "Archives des commandes traitées (Livrées, Récupérées ou Annulées)")}
+        actions={
+          <>
+            <SearchInput value={q} onChange={setQ} placeholder={t("Admin.history.searchPlaceholder", {}, "Nom du client, téléphone ou référence...")} />
+            <FiltersMenu activeCount={status ? 1 : 0} onReset={() => { setStatus(""); setPage(1); }}>
+              <FilterSelect
+                stacked
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+                icon={ListFilter}
+                label={t("Admin.ui.status", {}, "Statut")}
+                allLabel={t("Admin.history.allStatuses", {}, "Tous les statuts archivés")}
+                options={statuses.map((s) => ({ value: s.value, label: statusLabel(s.value) }))}
+              />
+            </FiltersMenu>
+            <FilterSelect
+              value={period}
+              onChange={(v) => {
+                setPeriod(v || "all");
                 setPage(1);
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
-                period === p.id
-                  ? "bg-orange-500 border-orange-500 text-white shadow-sm"
-                  : "bg-white border-gray-200 text-gray-600 hover:border-gray-300"
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Custom Date Range Row */}
-        {period === "custom" && (
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-gray-100">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-gray-500 font-semibold">{t("Admin.history.from", {}, "Du :")}</span>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => {
-                  setCustomFrom(e.target.value);
-                  setPage(1);
-                }}
-                className={`${inputClass} text-xs py-1.5`}
-              />
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-gray-500 font-semibold">{t("Admin.history.to", {}, "Au :")}</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => {
-                  setCustomTo(e.target.value);
-                  setPage(1);
-                }}
-                className={`${inputClass} text-xs py-1.5`}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Search & Status Filters */}
-        <div className="flex flex-wrap gap-3 pt-2 border-t border-gray-100">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              aria-label="Rechercher une commande archivée"
-              className={`${inputClass} ps-9`}
-              placeholder={t("Admin.history.searchPlaceholder", {}, "Nom du client, téléphone ou référence...")}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
+              icon={Calendar}
+              label={t("Admin.history.periodsLabel", {}, "Période")}
+              options={periodPresets.map((p) => ({ value: p.id, label: p.label }))}
+              className="sm:w-48"
             />
-          </div>
-
-          <select
-            aria-label="Filtrer par statut historique"
-            className={`${inputClass} max-w-[240px] font-semibold`}
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">{t("Admin.history.allStatuses", {}, "Tous les statuts archivés")}</option>
-            {statuses.map((s) => (
-              <option key={s.value} value={s.value}>
-                {t(`OrderStatus.${s.value}`, {}, s.label)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {actionError && <ErrorBox message={actionError} />}
-      {error && <ErrorBox message={error} onRetry={() => reload()} />}
-
-      {loading && items.length === 0 && (
-        <p className="text-gray-500 text-center py-12">{t("Admin.history.loading", {}, "Chargement de l'historique...")}</p>
-      )}
-
-      {!loading && items.length === 0 && !error && (
-        <div className="p-12 text-center bg-white rounded-3xl border border-gray-200 space-y-3">
-          <CheckCircle2 className="w-12 h-12 text-gray-300 mx-auto" />
-          <p className="font-extrabold text-gray-700 text-lg">{t("Admin.history.noOrdersFound", {}, "Aucune commande trouvée")}</p>
-          <p className="text-xs text-gray-500 max-w-md mx-auto">
-            {t("Admin.orders.allProcessed", {}, "Aucune commande archivée ne correspond aux filtres sélectionnés.")}
-          </p>
-        </div>
-      )}
-
-      {/* Orders List */}
-      <div className="space-y-4">
-        {items.map((o) => {
-          const isCancelled = o.status === "CANCELLED";
-          return (
-            <article
-              key={o.id}
-              className={`${card} p-5 space-y-3 relative overflow-hidden transition-all duration-200 hover:shadow-md ${
-                isCancelled ? "bg-red-50/20 border-red-100" : ""
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  {o.dailyNumber != null && (
-                    <span
-                      className={`flex items-center justify-center min-w-9 h-9 px-2.5 rounded-xl font-black text-base shadow-sm ring-2 ${
-                        isCancelled
-                          ? "bg-red-500 text-white ring-red-200/50"
-                          : "bg-emerald-600 text-white ring-emerald-200/50"
-                      }`}
-                      title={t("Admin.orders.orderNumberDay", { num: o.dailyNumber }, `Commande #${o.dailyNumber} de la journée`)}
-                    >
-                      #{o.dailyNumber}
-                    </span>
-                  )}
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-mono font-bold text-gray-900">{o.reference}</p>
-                      {o.dailyNumber != null && (
-                        <span className="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 font-medium">
-                          {t("Admin.history.dayOrderNum", { num: o.dailyNumber }, `N° ${o.dailyNumber} du jour`)}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-500">{formatDate(o.createdAt)}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <Badge tone={o.fulfillment === "delivery" ? "orange" : "blue"}>
-                    {o.fulfillment === "delivery"
-                      ? t("Admin.orders.delivery", {}, "Livraison")
-                      : t("Admin.orders.pickup", {}, "Retrait")}
-                  </Badge>
-
-                  {/* Status selector allowing correction back to active status if needed */}
-                  <select
-                    aria-label={`Modifier statut de ${o.reference}`}
-                    className={`${inputClass} w-auto font-semibold ${
-                      isCancelled ? "text-red-600 border-red-200 bg-red-50/50" : "text-emerald-700 border-emerald-200 bg-emerald-50/50"
-                    }`}
-                    value={o.status}
-                    disabled={savingRef === o.reference}
-                    onChange={(e) => changeStatus(o, e.target.value)}
-                  >
-                    {allStatuses.map((s) => (
-                      <option key={s.value} value={s.value}>
-                        {t(`OrderStatus.${s.value}`, {}, s.label)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            {period === "custom" && (
+              <div className="flex w-full items-center gap-2 sm:w-auto">
+                <input
+                  type="date"
+                  aria-label={t("Admin.history.from", {}, "Date de début")}
+                  value={customFrom}
+                  max={customTo}
+                  onChange={(e) => {
+                    setCustomFrom(e.target.value);
+                    setPage(1);
+                  }}
+                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
+                />
+                <span className="text-gray-400" aria-hidden="true">→</span>
+                <input
+                  type="date"
+                  aria-label={t("Admin.history.to", {}, "Date de fin")}
+                  value={customTo}
+                  min={customFrom}
+                  onChange={(e) => {
+                    setCustomTo(e.target.value);
+                    setPage(1);
+                  }}
+                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
+                />
               </div>
+            )}
+            <ResetFiltersButton show={hasFilters || Boolean(q)} onClick={resetFilters} />
+            <IconButton label={t("Admin.orders.refresh", {}, "Actualiser")} onClick={() => reload()} disabled={loading}>
+              <RefreshCw className={loading ? "animate-spin" : ""} />
+            </IconButton>
+          </>
+        }
+      />
 
-              {/* Customer and Delivery info */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                <div>
-                  <p className="font-bold text-gray-900">{o.customerName}</p>
-                  <a href={`tel:${o.customerPhone}`} dir="ltr" className="text-orange-600 font-semibold hover:underline">
-                    {o.customerPhone}
-                  </a>
-                </div>
-                {o.fulfillment === "delivery" && (
-                  <div className="text-gray-700">
-                    <p className="font-semibold">{o.municipalityName}</p>
-                    <p className="text-xs text-gray-500">{o.address}</p>
-                  </div>
-                )}
-              </div>
+      <StatGrid cols={3}>
+        <StatCard
+          label={t("Admin.history.completedOrders", {}, "Commandes servies")}
+          value={summary?.completedCount ?? 0}
+          hint={summary ? formatPrice(summary.completedRevenue) : undefined}
+          icon={PackageCheck}
+          tone="success"
+          loading={!summary && loading}
+        />
+        <StatCard
+          label={t("Admin.history.cancelledOrders", {}, "Commandes annulées")}
+          value={summary?.cancelledCount ?? 0}
+          icon={Ban}
+          tone="danger"
+          loading={!summary && loading}
+        />
+        <StatCard
+          label={t("Admin.history.completionRate", {}, "Taux de réalisation")}
+          value={`${completionRate}%`}
+          hint={summary ? t("Admin.history.ofTotal", { count: summary.totalCount }, `sur ${summary.totalCount} commandes`) : undefined}
+          icon={TrendingUp}
+          tone="info"
+          loading={!summary && loading}
+        />
+      </StatGrid>
 
-              {/* Items Summary */}
-              <ul className="text-sm space-y-1 bg-gray-50/60 p-3 rounded-2xl border border-gray-100">
-                {o.items.map((it, i) => (
-                  <li key={i} className="flex justify-between gap-3">
-                    <span className="text-gray-900">
-                      <span className="font-bold">{it.quantity}×</span> {it.name}
-                      {it.options.length > 0 && (
-                        <span className="block text-xs text-gray-500">{it.options.join(", ")}</span>
-                      )}
-                    </span>
-                    <span className="text-gray-700 whitespace-nowrap font-mono">{formatPrice(it.total)}</span>
-                  </li>
-                ))}
-              </ul>
+      {error && <ErrorState message={error} onRetry={() => reload()} />}
 
-              {o.notes && (
-                <p className="text-xs rounded-xl bg-amber-50/60 border border-amber-200 px-3 py-2 text-amber-900">
-                  📝 {o.notes}
-                </p>
+      <DataTable
+        columns={columns}
+        rows={items}
+        loading={loading}
+        skeletonRows={8}
+        minWidth={620}
+        onRowClick={(o) => setDetails(o)}
+        pagination={{
+          page,
+          pageSize: extra.pageSize ?? pageSize,
+          total: extra.total ?? 0,
+          onPageChange: setPage,
+          onPageSizeChange: (n) => {
+            setPageSize(n);
+            setPage(1);
+          },
+        }}
+        empty={
+          <EmptyState
+            icon={History}
+            title={t("Admin.history.noOrdersFound", {}, "Aucune commande trouvée")}
+            description={t("Admin.history.noOrdersHint", {}, "Aucune commande archivée ne correspond aux filtres sélectionnés.")}
+            action={
+              hasFilters && (
+                <Button type="button" variant="outline" onClick={resetFilters}>
+                  {t("Admin.ui.resetFilters", {}, "Réinitialiser les filtres")}
+                </Button>
+              )
+            }
+          />
+        }
+        rowActions={(o) => [
+          { key: "view", label: t("Admin.ui.viewDetails", {}, "Voir les détails"), icon: Eye, onSelect: () => setDetails(o) },
+          {
+            key: "status",
+            label: t("Admin.history.changeStatus", {}, "Changer le statut"),
+            icon: ArrowRightLeft,
+            disabled: Boolean(savingRef),
+            value: o.status,
+            options: allStatuses.map((s) => ({ value: s.value, label: statusLabel(s.value) })),
+            onValueChange: (v) => changeStatus(o, v),
+          },
+          {
+            key: "call",
+            label: t("Admin.history.callCustomer", {}, "Appeler le client"),
+            icon: Phone,
+            hidden: !o.customerPhone,
+            onSelect: () => {
+              window.location.href = `tel:${o.customerPhone}`;
+            },
+          },
+        ]}
+      />
+
+      {details && (
+        <AdminDialog
+          open
+          onOpenChange={(open) => !open && setDetails(null)}
+          icon={History}
+          title={`${details.dailyNumber != null ? `#${details.dailyNumber} · ` : ""}${details.reference}`}
+          description={formatDate(details.createdAt)}
+          size="md"
+          autoFocus={false}
+          footer={
+            <DialogPrimitive.Close asChild>
+              <Button type="button" variant="outline">
+                {t("common.close", {}, "Fermer")}
+              </Button>
+            </DialogPrimitive.Close>
+          }
+        >
+          <div className="space-y-4 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={STATUS_TONE[details.status] || "neutral"}>{statusLabel(details.status)}</Badge>
+              {details.fulfillment === "delivery" ? (
+                <Badge tone="info" icon={Truck}>{t("Admin.orders.delivery", {}, "Livraison")}</Badge>
+              ) : (
+                <Badge icon={Store}>{t("Admin.orders.pickup", {}, "Retrait")}</Badge>
               )}
+            </div>
 
-              {/* Totals footer */}
-              <div className="flex justify-end gap-6 text-sm border-t border-gray-100 pt-3">
-                {o.deliveryFee > 0 && (
-                  <span className="text-gray-600">
-                    {t("Admin.orders.deliveryFee", { fee: formatPrice(o.deliveryFee) }, `Livraison : ${formatPrice(o.deliveryFee)}`)}
-                  </span>
-                )}
-                <span className={`font-black text-base ${isCancelled ? "text-gray-400 line-through" : "text-gray-900"}`}>
-                  {t("Admin.orders.total", { amount: formatPrice(o.total) }, `Total : ${formatPrice(o.total)}`)}
-                </span>
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 p-3 sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-gray-500">{t("Admin.history.customer", {}, "Client")}</p>
+                <p className="font-medium text-gray-900">{details.customerName}</p>
+                <a href={`tel:${details.customerPhone}`} dir="ltr" className="text-sm font-medium text-brand-700 hover:underline">
+                  {details.customerPhone}
+                </a>
               </div>
-            </article>
-          );
-        })}
-      </div>
+              {details.fulfillment === "delivery" && (
+                <div>
+                  <p className="flex items-center gap-1 text-xs text-gray-500">
+                    <MapPin className="size-3" aria-hidden="true" /> {t("Admin.history.address", {}, "Adresse")}
+                  </p>
+                  <p className="font-medium text-gray-900">{details.municipalityName}</p>
+                  {details.address && <p className="text-xs text-gray-600">{details.address}</p>}
+                </div>
+              )}
+            </div>
 
-      {/* Pagination */}
-      {pages > 1 && (
-        <div className="flex items-center justify-center gap-3 pt-4">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className={btnGhost}
-          >
-            {t("common.prev", {}, "Précédent")}
-          </button>
-          <span className="text-sm text-gray-600">
-            {t("common.page", {}, "Page")} {page} / {pages} ({extra.total ?? 0} {t("common.total", {}, "au total")})
-          </span>
-          <button
-            type="button"
-            disabled={page >= pages}
-            onClick={() => setPage((p) => p + 1)}
-            className={btnGhost}
-          >
-            {t("common.next", {}, "Suivant")}
-          </button>
-        </div>
+            <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+              {details.items.map((it, i) => (
+                <li key={i} className="flex justify-between gap-3 px-3 py-2">
+                  <span className="text-gray-900">
+                    <span className="font-semibold tabular-nums">{it.quantity}×</span> {it.name}
+                    {it.options.length > 0 && <span className="block text-xs text-gray-500">{it.options.join(", ")}</span>}
+                  </span>
+                  <span className="whitespace-nowrap tabular-nums text-gray-700">{formatPrice(it.total)}</span>
+                </li>
+              ))}
+            </ul>
+
+            {details.notes && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <StickyNote className="mt-0.5 size-3.5 flex-none" aria-hidden="true" />
+                {details.notes}
+              </p>
+            )}
+
+            <dl className="space-y-1 border-t border-gray-100 pt-3">
+              {details.deliveryFee > 0 && (
+                <div className="flex justify-between text-gray-600">
+                  <dt>{t("Admin.history.deliveryFeeLabel", {}, "Frais de livraison")}</dt>
+                  <dd className="tabular-nums">{formatPrice(details.deliveryFee)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between text-base font-semibold text-gray-900">
+                <dt>{t("common.total", {}, "Total")}</dt>
+                <dd className={`tabular-nums ${details.status === "CANCELLED" ? "text-gray-400 line-through" : ""}`}>{formatPrice(details.total)}</dd>
+              </div>
+            </dl>
+          </div>
+        </AdminDialog>
       )}
-    </section>
+    </PageShell>
   );
 }
-

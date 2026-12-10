@@ -297,6 +297,10 @@
       "label": "Notifications",
       "enabledMsg": "Vous serez notifié à chaque changement !",
       "disabledMsg": "Notifications désactivées."
+    },
+    "catalog": {
+      "searchPlaceholder": "Rechercher un plat, boisson...",
+      "allCategories": "Tout"
     }
   },
   "Footer": {
@@ -500,7 +504,8 @@
       "options": "Options & Suppléments",
       "categories": "Catégories",
       "municipalities": "Municipalités & Frais",
-      "database": "Sauvegarde BDD (JSON)"
+      "database": "Sauvegarde BDD (JSON)",
+      "settings": "Paramètres"
     },
     "orders": {
       "activeCount": "{count} active{s}",
@@ -576,7 +581,26 @@
       "restaurantTooltip": "{available}/{total} produits disponibles",
       "restaurantOpenConfirm": "Ouvrir le restaurant ? Tous les produits redeviennent disponibles.",
       "restaurantCloseConfirm": "Fermer le restaurant ? Tous les produits deviennent indisponibles et les clients ne pourront plus commander.",
-      "restaurantError": "Impossible de changer l'état du restaurant"
+      "restaurantError": "Impossible de changer l'état du restaurant",
+      "subtitle": "Suivez chaque commande de la confirmation à la remise au client, en temps réel.",
+      "live": "Temps réel",
+      "orderCreated": "Commande {ref} créée.",
+      "cancelledOrderAlert": "Commande annulée",
+      "cancelModalTitle": "Annuler la commande",
+      "keepOrder": "Conserver",
+      "confirmCancel": "Annuler la commande",
+      "cancelling": "Annulation...",
+      "closeRestaurantTitle": "Fermer le restaurant ?",
+      "openRestaurantTitle": "Ouvrir le restaurant ?",
+      "closeRestaurantBtn": "Fermer le restaurant",
+      "openRestaurantBtn": "Ouvrir le restaurant",
+      "restaurantOpened": "Restaurant ouvert : les produits sont de nouveau disponibles.",
+      "restaurantClosedToast": "Restaurant fermé : les clients ne peuvent plus commander.",
+      "clickToDismissTitle": "Cliquer pour masquer cette commande annulée de la liste",
+      "badgeCancelled": "Commande annulée",
+      "clickToDismiss": "Cliquer pour masquer",
+      "cancelled": "Annulée",
+      "dismissFromList": "Masquer de la liste"
     },
     "history": {
       "title": "Historique des commandes",
@@ -617,7 +641,17 @@
       "completionRate": "Taux de Réalisation",
       "noOrdersFound": "Aucune commande trouvée",
       "loading": "Chargement de l'historique...",
-      "dayOrderNum": "N° {num} du jour"
+      "dayOrderNum": "N° {num} du jour",
+      "statusChanged": "{ref} → « {status} »",
+      "order": "Commande",
+      "customer": "Client",
+      "type": "Type",
+      "ofTotal": "sur {count} commandes",
+      "noOrdersHint": "Aucune commande archivée ne correspond aux filtres sélectionnés.",
+      "changeStatus": "Changer le statut",
+      "callCustomer": "Appeler le client",
+      "address": "Adresse",
+      "deliveryFeeLabel": "Frais de livraison"
     },
     "finance": {
       "title": "Finances & Bilan",
@@ -716,7 +750,12 @@
       "descriptionPlaceholder": "Ex : Achat viande hachée boucherie",
       "deleteModalTitle": "Supprimer la dépense",
       "deleteModalDesc": "Êtes-vous sûr de vouloir supprimer cette dépense ? Cette action modifiera les bilans financiers.",
-      "deletePermanent": "Supprimer définitivement"
+      "deletePermanent": "Supprimer définitivement",
+      "amountDa": "Montant (DA)",
+      "amountInvalid": "Saisissez un montant supérieur à 0.",
+      "created": "Dépense de {amount} enregistrée.",
+      "updated": "Dépense mise à jour.",
+      "deleted": "Dépense supprimée."
     },
     "products": {
       "title": "Gestion du Menu",
@@ -754,7 +793,10 @@
       "formProductGroupsLegend": "Groupes d'options du produit",
       "formProductGroupsHint": "Seuls les groupes cochés seront proposés au client pour ce produit (taille, sauces, suppléments...).",
       "noGroupsYet": "Aucun groupe d'options. Créez-en dans l'onglet « Options ».",
-      "invalidGroups": "Groupes invalides."
+      "invalidGroups": "Groupes invalides.",
+      "descriptionLabel": "Description",
+      "updateError": "Erreur lors de la mise à jour de « {name} ».",
+      "catalogLoadError": "Impossible de charger le catalogue."
     },
     "options": {
       "title": "Groupes d'options & Ingrédients",
@@ -798,7 +840,17 @@
       "optionNamePlaceholder": "Nom",
       "optionPricePlaceholder": "Prix +",
       "addOptionBtn": "Ajouter une option",
-      "optionsNotice": "Prix = supplément en DA (0 = gratuit). L'interrupteur indique si l'option est en stock."
+      "optionsNotice": "Prix = supplément en DA (0 = gratuit). L'interrupteur indique si l'option est en stock.",
+      "updateError": "Erreur lors de la mise à jour de l'option « {name} ».",
+      "singleChoice": "Choix unique",
+      "multipleChoices": "Choix multiple",
+      "singleShort": "Choix unique",
+      "multipleShort": "Choix multiple",
+      "max": "Max",
+      "atLeastOne": "Ajoutez au moins une option.",
+      "fixOptions": "Complétez le nom de chaque option (le prix doit être positif).",
+      "searchPlaceholder": "Rechercher un groupe ou une option...",
+      "emptyHint": "Créez un groupe (ex : Sauces) puis associez-le à vos produits."
     },
     "availability": {
       "title": "Disponibilité des produits & options",
@@ -850,7 +902,9 @@
       "deleteCategoryDesc": "Supprimer la catégorie « {name} » ?",
       "deleteMunicipalityDesc": "Supprimer « {name} » ? Les anciennes commandes gardent leur copie du nom.",
       "deleteGenericDesc": "Voulez-vous vraiment supprimer cet élément ?",
-      "tableHeaderVisible": "Visible"
+      "tableHeaderVisible": "Visible",
+      "category": "Catégorie",
+      "municipality": "Municipalité"
     },
     "database": {
       "title": "Sauvegarde & Restauration de la Base de Données",
@@ -898,7 +952,11 @@
       "replaceWarningDesc": "Le mode « Remplacement complet » va vider toutes les collections existantes (produits, options, catégories, dépenses, commandes) pour les remplacer par celles présentes dans le fichier {file}.",
       "replaceWarningTip": "Il est recommandé de faire une sauvegarde de précaution en cliquant sur « Télécharger la Sauvegarde JSON » avant de continuer.",
       "confirmReplace": "Confirmer et Écraser la Base",
-      "resyncSuccess": "Séquences ID et clés primaires resynchronisées avec succès."
+      "resyncSuccess": "Séquences ID et clés primaires resynchronisées avec succès.",
+      "exportDone": "Sauvegarde téléchargée.",
+      "importDone": "Importation terminée.",
+      "exportShort": "Exporter (JSON)",
+      "noCollections": "Le fichier JSON ne contient aucune collection reconnue (produits, catégories, commandes...)."
     },
     "notifications": {
       "title": "Notifications Sonores & Visuelles",
@@ -970,7 +1028,12 @@
       "deleteModalDesc": "Êtes-vous sûr de vouloir supprimer définitivement cet avis client ? Cette action est irréversible.",
       "deletePermanent": "Supprimer définitivement",
       "noComment": "Aucun commentaire rédigé (note seule).",
-      "totalReviews": "{count} avis au total"
+      "totalReviews": "{count} avis au total",
+      "approvedToast": "Avis de {name} approuvé : il est visible sur le site.",
+      "rejectedToast": "Avis de {name} rejeté : il est masqué.",
+      "deletedToast": "Avis supprimé.",
+      "ratingsCountShort": "{count} notes",
+      "rating": "Note"
     },
     "media": {
       "imageLabel": "Image du produit",
@@ -1034,7 +1097,71 @@
       "passwordLengthWarning": "Le mot de passe doit comporter au moins 8 caractères pour les nouveaux utilisateurs.",
       "phoneInvalid": "Le numéro de téléphone ne doit contenir que des chiffres."
     },
-    "openMenu": "Ouvrir le menu"
+    "openMenu": "Ouvrir le menu",
+    "toggleSidebar": "Afficher / masquer le menu (Ctrl+B)",
+    "settings": {
+      "title": "Paramètres",
+      "subtitle": "Personnalisez l'apparence et les préférences de l'administration sur cet appareil.",
+      "appearance": "Apparence",
+      "appearanceDesc": "Couleur principale utilisée pour les boutons, badges, graphiques, focus et le menu latéral. Mémorisée sur cet appareil.",
+      "primaryColor": "Couleur principale",
+      "themeSaved": "Thème « {name} » appliqué.",
+      "preview": "Aperçu",
+      "previewPrimary": "Action principale",
+      "previewSecondary": "Secondaire",
+      "previewBadge": "Nouveau",
+      "previewLink": "Lien",
+      "language": "Langue",
+      "languageDesc": "Langue de l'interface d'administration et des tickets.",
+      "themes": {
+        "orange": "Orange",
+        "green": "Vert",
+        "blue": "Bleu",
+        "purple": "Violet",
+        "cyan": "Cyan",
+        "red": "Rouge ketchup",
+        "amber": "Moutarde",
+        "brown": "Chocolat"
+      }
+    },
+    "ui": {
+      "moreActions": "Plus d'actions",
+      "showingRange": "{from}–{to} sur {total}",
+      "rowsPerPage": "Lignes par page",
+      "pageOf": "Page {page} / {pages}",
+      "noResults": "Aucun résultat",
+      "noResultsHint": "Essayez un autre mot-clé ou réinitialisez les filtres.",
+      "resetFilters": "Réinitialiser les filtres",
+      "emptyHint": "Commencez par ajouter un premier élément.",
+      "fieldRequired": "Ce champ est obligatoire.",
+      "positiveNumber": "Saisissez un nombre positif.",
+      "processing": "Traitement...",
+      "status": "Statut",
+      "allStatuses": "Tous les statuts",
+      "viewDetails": "Voir les détails",
+      "created": "« {name} » ajouté.",
+      "updated": "« {name} » mis à jour.",
+      "deleted": "« {name} » supprimé.",
+      "nowAvailable": "« {name} » est disponible.",
+      "nowUnavailable": "« {name} » est indisponible.",
+      "nowVisible": "« {name} » est maintenant visible.",
+      "nowHidden": "« {name} » est maintenant masqué.",
+      "markAvailable": "Marquer disponible",
+      "markUnavailable": "Marquer indisponible",
+      "hide": "Masquer",
+      "show": "Rendre visible",
+      "statTotalProducts": "Produits",
+      "statAvailable": "En vente",
+      "statUnavailable": "Indisponibles",
+      "statHidden": "Masqués",
+      "searchByName": "Rechercher par nom...",
+      "allVisibility": "Toutes les visibilités",
+      "visibleOnly": "Visibles",
+      "hiddenOnly": "Masqués",
+      "filters": "Filtres",
+      "reset": "Réinitialiser",
+      "statTotal": "Total"
+    }
   },
   "Ticket": {
     "storeName": "BlackHousse",

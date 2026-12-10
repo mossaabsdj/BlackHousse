@@ -297,6 +297,10 @@
       "label": "Notifications",
       "enabledMsg": "You will be notified of every change!",
       "disabledMsg": "Notifications disabled."
+    },
+    "catalog": {
+      "searchPlaceholder": "Search a dish, drink...",
+      "allCategories": "All"
     }
   },
   "Footer": {
@@ -500,7 +504,8 @@
       "options": "Option Groups",
       "categories": "Categories",
       "municipalities": "Delivery Areas & Fees",
-      "database": "DB Backup (JSON)"
+      "database": "DB Backup (JSON)",
+      "settings": "Settings"
     },
     "orders": {
       "activeCount": "{count} active",
@@ -576,7 +581,26 @@
       "restaurantTooltip": "{available}/{total} products available",
       "restaurantOpenConfirm": "Open the restaurant? All products become available again.",
       "restaurantCloseConfirm": "Close the restaurant? All products become unavailable and customers can no longer order.",
-      "restaurantError": "Could not change the restaurant status"
+      "restaurantError": "Could not change the restaurant status",
+      "subtitle": "Track every order from confirmation to hand-over, in real time.",
+      "live": "Live",
+      "orderCreated": "Order {ref} created.",
+      "cancelledOrderAlert": "Order cancelled",
+      "cancelModalTitle": "Cancel order",
+      "keepOrder": "Keep order",
+      "confirmCancel": "Cancel order",
+      "cancelling": "Cancelling...",
+      "closeRestaurantTitle": "Close the restaurant?",
+      "openRestaurantTitle": "Open the restaurant?",
+      "closeRestaurantBtn": "Close restaurant",
+      "openRestaurantBtn": "Open restaurant",
+      "restaurantOpened": "Restaurant open: products are available again.",
+      "restaurantClosedToast": "Restaurant closed: customers can no longer order.",
+      "clickToDismissTitle": "Click to hide this cancelled order from the list",
+      "badgeCancelled": "Order cancelled",
+      "clickToDismiss": "Click to hide",
+      "cancelled": "Cancelled",
+      "dismissFromList": "Hide from list"
     },
     "history": {
       "title": "Order History",
@@ -617,7 +641,17 @@
       "completionRate": "Completion Rate",
       "noOrdersFound": "No orders found",
       "loading": "Loading orders history...",
-      "dayOrderNum": "#{num} of the day"
+      "dayOrderNum": "#{num} of the day",
+      "statusChanged": "{ref} → “{status}”",
+      "order": "Order",
+      "customer": "Customer",
+      "type": "Type",
+      "ofTotal": "of {count} orders",
+      "noOrdersHint": "No archived order matches the selected filters.",
+      "changeStatus": "Change status",
+      "callCustomer": "Call customer",
+      "address": "Address",
+      "deliveryFeeLabel": "Delivery fee"
     },
     "finance": {
       "title": "Finances & Revenue",
@@ -716,7 +750,12 @@
       "descriptionPlaceholder": "e.g. Meat purchase from butcher",
       "deleteModalTitle": "Delete Expense",
       "deleteModalDesc": "Are you sure you want to delete this expense? This will update financial balances.",
-      "deletePermanent": "Permanently Delete"
+      "deletePermanent": "Permanently Delete",
+      "amountDa": "Amount (DA)",
+      "amountInvalid": "Enter an amount greater than 0.",
+      "created": "Expense of {amount} saved.",
+      "updated": "Expense updated.",
+      "deleted": "Expense deleted."
     },
     "products": {
       "title": "Menu Management",
@@ -754,7 +793,10 @@
       "formProductGroupsLegend": "Product Option Groups",
       "formProductGroupsHint": "Only checked option groups will be presented to customers (size, sauces, extras...).",
       "noGroupsYet": "No option groups yet. Create some in the \"Options\" tab.",
-      "invalidGroups": "Invalid groups."
+      "invalidGroups": "Invalid groups.",
+      "descriptionLabel": "Description",
+      "updateError": "Could not update “{name}”.",
+      "catalogLoadError": "Could not load the catalog."
     },
     "options": {
       "title": "Option Groups & Ingredients",
@@ -798,7 +840,17 @@
       "optionNamePlaceholder": "Name",
       "optionPricePlaceholder": "Extra price",
       "addOptionBtn": "Add Option",
-      "optionsNotice": "Price = surcharge in DA (0 = free). The toggle indicates if the option is in stock."
+      "optionsNotice": "Price = surcharge in DA (0 = free). The toggle indicates if the option is in stock.",
+      "updateError": "Could not update option “{name}”.",
+      "singleChoice": "Single choice",
+      "multipleChoices": "Multiple choice",
+      "singleShort": "Single choice",
+      "multipleShort": "Multiple choice",
+      "max": "Max",
+      "atLeastOne": "Add at least one option.",
+      "fixOptions": "Fill in every option name (price must be positive).",
+      "searchPlaceholder": "Search a group or option...",
+      "emptyHint": "Create a group (e.g. Sauces) then link it to your products."
     },
     "availability": {
       "title": "Product & Option Availability",
@@ -850,7 +902,9 @@
       "deleteCategoryDesc": "Delete category \"{name}\"?",
       "deleteMunicipalityDesc": "Delete \"{name}\"? Existing orders will keep their saved municipality name.",
       "deleteGenericDesc": "Are you sure you want to delete this item?",
-      "tableHeaderVisible": "Visible"
+      "tableHeaderVisible": "Visible",
+      "category": "Category",
+      "municipality": "Municipality"
     },
     "database": {
       "title": "Database Backup & Restoration",
@@ -898,7 +952,11 @@
       "replaceWarningDesc": "The \"Complete Replace\" mode will delete all existing collections (products, options, categories, expenses, orders) and replace them with the records in {file}.",
       "replaceWarningTip": "It is strongly recommended to download a precaution backup before proceeding.",
       "confirmReplace": "Confirm and Overwrite Database",
-      "resyncSuccess": "ID sequences and primary keys successfully resynchronized."
+      "resyncSuccess": "ID sequences and primary keys successfully resynchronized.",
+      "exportDone": "Backup downloaded.",
+      "importDone": "Import completed.",
+      "exportShort": "Export (JSON)",
+      "noCollections": "The JSON file contains no recognised collection (products, categories, orders...)."
     },
     "notifications": {
       "title": "Audio & Visual Notifications",
@@ -970,7 +1028,12 @@
       "deleteModalDesc": "Are you sure you want to permanently delete this customer review? This action cannot be undone.",
       "deletePermanent": "Permanently Delete",
       "noComment": "No written review (rating only).",
-      "totalReviews": "{count} total reviews"
+      "totalReviews": "{count} total reviews",
+      "approvedToast": "{name}'s review approved: it is now visible on the site.",
+      "rejectedToast": "{name}'s review rejected: it is hidden.",
+      "deletedToast": "Review deleted.",
+      "ratingsCountShort": "{count} ratings",
+      "rating": "Rating"
     },
     "media": {
       "imageLabel": "Product Image",
@@ -1034,7 +1097,71 @@
       "passwordLengthWarning": "Password must be at least 8 characters long for new users.",
       "phoneInvalid": "Phone number must contain only digits."
     },
-    "openMenu": "Open menu"
+    "openMenu": "Open menu",
+    "toggleSidebar": "Show / hide menu (Ctrl+B)",
+    "settings": {
+      "title": "Settings",
+      "subtitle": "Customize the look and preferences of the admin panel on this device.",
+      "appearance": "Appearance",
+      "appearanceDesc": "Main colour used for buttons, badges, charts, focus rings and the sidebar. Saved on this device.",
+      "primaryColor": "Primary colour",
+      "themeSaved": "“{name}” theme applied.",
+      "preview": "Preview",
+      "previewPrimary": "Primary action",
+      "previewSecondary": "Secondary",
+      "previewBadge": "New",
+      "previewLink": "Link",
+      "language": "Language",
+      "languageDesc": "Language of the admin interface and tickets.",
+      "themes": {
+        "orange": "Orange",
+        "green": "Green",
+        "blue": "Blue",
+        "purple": "Purple",
+        "cyan": "Cyan",
+        "red": "Ketchup red",
+        "amber": "Mustard",
+        "brown": "Chocolate"
+      }
+    },
+    "ui": {
+      "moreActions": "More actions",
+      "showingRange": "{from}–{to} of {total}",
+      "rowsPerPage": "Rows per page",
+      "pageOf": "Page {page} / {pages}",
+      "noResults": "No results",
+      "noResultsHint": "Try another keyword or reset the filters.",
+      "resetFilters": "Reset filters",
+      "emptyHint": "Start by adding a first item.",
+      "fieldRequired": "This field is required.",
+      "positiveNumber": "Enter a positive number.",
+      "processing": "Processing...",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "viewDetails": "View details",
+      "created": "“{name}” added.",
+      "updated": "“{name}” updated.",
+      "deleted": "“{name}” deleted.",
+      "nowAvailable": "“{name}” is available.",
+      "nowUnavailable": "“{name}” is unavailable.",
+      "nowVisible": "“{name}” is now visible.",
+      "nowHidden": "“{name}” is now hidden.",
+      "markAvailable": "Mark available",
+      "markUnavailable": "Mark unavailable",
+      "hide": "Hide",
+      "show": "Make visible",
+      "statTotalProducts": "Products",
+      "statAvailable": "On sale",
+      "statUnavailable": "Unavailable",
+      "statHidden": "Hidden",
+      "searchByName": "Search by name...",
+      "allVisibility": "Any visibility",
+      "visibleOnly": "Visible",
+      "hiddenOnly": "Hidden",
+      "filters": "Filters",
+      "reset": "Reset",
+      "statTotal": "Total"
+    }
   },
   "Ticket": {
     "storeName": "BlackHousse",
