@@ -143,7 +143,7 @@ function fakePrisma(rows) {
     order: {
       async count({ where }) {
         return rows.filter(
-          (r) => r.createdAt >= where.createdAt.gte && r.createdAt <= where.createdAt.lte && r.id !== where.NOT?.id
+          (r) => r.createdAt >= where.createdAt.gte && r.createdAt <= where.createdAt.lte && where.OR.some((c) => r.createdAt < c.createdAt?.lt || r.id < c.id?.lt)
         ).length;
       },
       async findMany({ where }) {
@@ -178,4 +178,11 @@ test("phone: canonical form matches across formats", () => {
   assert.equal(isValidPhone(""), false);
   assert.equal(isValidPhone("0555123456"), true);
   assert.match(generateReference(new Date("2026-12-09T10:00:00Z")), /^BH-261209-[A-Z2-9]{5}$/);
+});
+
+test("daily ranks break ties on order id", async () => {
+  const rows = ["a", "b"].map(id => ({ id, createdAt: new Date("2026-12-10T12:00:00Z") }));
+  const db = fakePrisma(rows);
+  assert.equal(await getDailyNumber(db, rows[0]), 1);
+  assert.equal(await getDailyNumber(db, rows[1]), 2);
 });

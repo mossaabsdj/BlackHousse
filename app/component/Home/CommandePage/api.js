@@ -8,7 +8,7 @@ export const ENDPOINTS = {
   catalog: "/api/products", // GET  -> categories + products (with option groups)
   municipalities: "/api/delivery/municipalities", // GET  -> optional list of delivery municipalities
   createOrder: "/api/orders", // POST -> creates the order
-  trackOrders: "/api/orders/track", // POST { phone, reference } -> customer orders created within last 6 hours
+  trackOrders: "/api/orders/track", // POST { phone, activeOnly } -> all current orders
   cancelOrder: "/api/orders/cancel", // POST { reference, phone } -> cancels customer order if PENDING
 };
 
@@ -282,11 +282,11 @@ export function createOrder(payload, idempotencyKey) {
   return ordersInFlight.get(idempotencyKey);
 }
 
-export async function trackOrders({ phone, reference } = {}) {
+export async function trackOrders({ phone, reference, activeOnly = false } = {}) {
   try {
     const d = await request(ENDPOINTS.trackOrders, {
       method: "POST",
-      body: { phone, reference },
+      body: { phone, reference, activeOnly },
     });
     const list = Array.isArray(d) ? d : d?.orders ?? [];
     return list.map(normalizeTracked).filter(Boolean);

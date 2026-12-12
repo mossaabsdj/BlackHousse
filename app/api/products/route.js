@@ -1,3 +1,4 @@
+import { reportServerError } from "@/lib/server-error";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -27,7 +28,7 @@ export async function GET(request) {
     });
     return NextResponse.json(menu);
   } catch (e) {
-    console.error("[products] failed", e);
+    reportServerError("/api/products", e);
     return NextResponse.json({ code: "SERVER_ERROR", message: "Could not load the menu" }, { status: 500 });
   }
 }

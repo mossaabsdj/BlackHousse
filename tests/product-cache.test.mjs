@@ -106,3 +106,27 @@ test("missing Redis, read/write errors and failed invalidation fall back safely"
   assert.equal(await createProductCache(client).product("a", () => 6), 6);
   await assert.rejects(cache.product("a", () => { throw Error("database"); }), /database/);
 });
+
+test("100 concurrent misses share a fill, even offline, and errors release it", async () => {
+  for (const cache of [fixture().cache, createProductCache(null)]) {
+    let count = 0;
+    const results = await Promise.all(Array.from({ length: 100 }, () =>
+      cache.product("a", async () => ++count)));
+    assert.deepEqual(results, Array(100).fill(1));
+    await assert.rejects(cache.product("b", async () => { throw Error("db"); }));
+    assert.equal(await cache.product("b", () => 42), 42);
+  }
+});
+
+test("a post-commit read never joins a stale in-flight request", async () => {
+  const { cache } = fixture();
+  const started = Promise.withResolvers();
+  const delayed = Promise.withResolvers();
+  const old = cache.product("a", () => { started.resolve(); return delayed.promise; });
+  await started.promise;
+  await cache.invalidate("a");
+  assert.equal(await cache.product("a", () => 2), 2);
+  delayed.resolve(1);
+  await old;
+  assert.equal(await cache.product("a", () => 2), 2);
+});

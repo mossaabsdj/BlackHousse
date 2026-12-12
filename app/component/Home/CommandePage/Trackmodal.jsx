@@ -171,11 +171,13 @@ function HorizontalSteps({ steps, isCancelled = false, title, fulfillment, conte
   );
 }
 
-function TrackedOrder({ order, t, onRefresh }) {
+function TrackedOrder({ order, t, onRefresh, onClosed }) {
   const { content, locale } = useI18n();
   const k = t.track;
   const ar = locale === "ar";
-  const { liveOrder } = useRealtimeOrder(order.reference, { phone: order.customerPhone });
+  // One list refresh handles fallback for every card, even when Firestore is offline.
+  const { liveOrder: snapshot } = useRealtimeOrder(order.reference);
+  const liveOrder = Date.parse(snapshot?.updatedAt) < Date.parse(order.updatedAt) ? null : snapshot;
 
   // ⚠️ All hooks BEFORE any early return (rules of hooks)
   const [cancelling, setCancelling] = useState(false);
@@ -189,7 +191,11 @@ function TrackedOrder({ order, t, onRefresh }) {
   const rawStatus = liveOrder?.status ?? order.status;
   const isCancelled = isCancelledOrder(rawStatus) || isCancelledOrder(status);
 
-  if (isInactiveOrder(rawStatus) || isInactiveOrder(status)) return null;
+  const closed = isInactiveOrder(rawStatus) || isInactiveOrder(status) || isCancelled;
+  useEffect(() => {
+    if (closed) onClosed(order.reference);
+  }, [closed, onClosed, order.reference]);
+  if (closed) return null;
 
   const when = formatDate(liveOrder?.updatedAt ?? order.updatedAt ?? order.createdAt);
   const normalizedStatus = String(rawStatus ?? "").toUpperCase();
@@ -535,7 +541,6 @@ export default function TrackModal({
   t,
   initialPhone = "",
   initialReference = "",
-  autoSearch = false,
   onClose,
 }) {
   const { locale } = useI18n();
@@ -546,30 +551,49 @@ export default function TrackModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [updatedAt, setUpdatedAt] = useState(null);
-  const busy = useRef(false);
+  const busy = useRef(null);
+  const searched = useRef("");
+  const scrollToResults = useRef(false);
+  const onClosed = useCallback((reference) => {
+    setOrders((rows) => rows?.filter((row) => row.reference !== reference) ?? null);
+  }, []);
+
+  function changePhone(value) {
+    busy.current = null;
+    searched.current = "";
+    setPhone(value);
+    setOrders(null);
+    setError("");
+    setLoading(false);
+  }
   const resultsRef = useRef(null);
 
   const run = useCallback(
-    async (value, ref = "") => {
+    async (value, background = false) => {
       if (busy.current) return;
       const cleanPhone = value ? normalizePhone(value) : "";
-      const cleanRef = ref ? ref.trim() : "";
+
 
       // The phone used for the order is required (a reference alone is not enough).
       if (!cleanPhone || !isValidPhone(cleanPhone)) return setError(k.errors.phone);
 
-      busy.current = true;
-      setLoading(true);
-      setError("");
+      const request = {};
+      busy.current = request;
+      if (!background) {
+        setLoading(true);
+        setError("");
+      }
 
       try {
-        const res = await trackOrders({
-          phone: cleanPhone || undefined,
-          reference: cleanRef || undefined,
-        });
+        const res = await trackOrders({ phone: cleanPhone, activeOnly: true });
+        if (busy.current !== request) return;
+        searched.current = cleanPhone;
+        scrollToResults.current = !background;
+        setError("");
         setOrders(res);
         setUpdatedAt(new Date());
       } catch (err) {
+        if (busy.current !== request) return;
         setError(
           err?.code === "NETWORK"
             ? k.errors.network
@@ -578,45 +602,57 @@ export default function TrackModal({
             : k.errors.generic
         );
       } finally {
-        busy.current = false;
-        setLoading(false);
+        if (busy.current === request) {
+          busy.current = null;
+          setLoading(false);
+        }
       }
     },
     [k]
   );
 
   useEffect(() => {
-    if (autoSearch && initialPhone) {
-      run(initialPhone, initialReference);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (initialPhone && isValidPhone(initialPhone)) run(initialPhone);
+  }, [initialPhone, run]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden && searched.current) run(searched.current, true);
+    };
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [run]);
 
   // Auto-scroll down to the results once they load
   useEffect(() => {
-    if (!orders) return;
+    if (!orders || !scrollToResults.current) return;
     const id = requestAnimationFrame(() => {
+      scrollToResults.current = false;
       resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => cancelAnimationFrame(id);
   }, [orders]);
 
-  const displayOrders = (orders || []).filter(
-    (o) => !isInactiveOrder(o.status) && !isInactiveOrder(o.statusLabel)
-  );
+  const displayOrders = [...(orders ?? [])];
+  const linked = displayOrders.findIndex((o) => o.reference === initialReference?.toUpperCase());
+  if (linked > 0) displayOrders.unshift(...displayOrders.splice(linked, 1));
 
   return (
     <Overlay title={k.title} closeLabel={k.close} onClose={onClose}>
       <div className="space-y-5">
         <form
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
             if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
               try {
-                await Notification.requestPermission();
+                void Notification.requestPermission().catch(() => {});
               } catch (_) {}
             }
-            run(phone, initialReference);
+            run(phone);
           }}
           noValidate
           className="space-y-3"
@@ -632,10 +668,7 @@ export default function TrackModal({
               inputMode="tel"
               autoComplete="tel"
               value={phone}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                if (error) setError("");
-              }}
+              onChange={(e) => changePhone(e.target.value)}
               placeholder={t.checkout.phonePlaceholder}
               maxLength={20}
               aria-invalid={!!error}
@@ -644,7 +677,7 @@ export default function TrackModal({
             {phone && (
               <button
                 type="button"
-                onClick={() => setPhone("")}
+                onClick={() => changePhone("")}
                 aria-label="Clear"
                 className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"
               >
@@ -676,12 +709,7 @@ export default function TrackModal({
             <div className="rounded-3xl border border-dashed border-gray-300 bg-gray-50/60 p-8 text-center space-y-2">
               <PackageSearch className="w-8 h-8 mx-auto text-gray-400" />
               <p className="text-sm font-bold text-gray-800">
-                {k.noActiveOrders || (ar ? "لا توجد طلبات حديثة" : "Aucune commande récente")}
-              </p>
-              <p className="text-xs text-gray-500">
-                {ar
-                  ? "يمكنك فقط تتبع الطلبات التي تم إنشاؤها خلال الـ 6 ساعات الماضية."
-                  : "Seules les commandes créées au cours des 6 dernières heures sont affichées dans le suivi."}
+                {ar ? "لا توجد طلبات جارية" : locale === "en" ? "No active orders" : "Aucune commande en cours"}
               </p>
             </div>
           )}
@@ -690,18 +718,12 @@ export default function TrackModal({
             <>
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">
-                  {displayOrders.length === 1
-                    ? ar
-                      ? "طلب واحد (آخر 6 ساعات)"
-                      : "1 commande récente (dernières 6h)"
-                    : ar
-                    ? `${displayOrders.length} طلبات (آخر 6 ساعات)`
-                    : `${displayOrders.length} commandes récentes (dernières 6h)`}
+                  {ar ? "الطلبات الجارية" : locale === "en" ? "Active orders" : "Commandes en cours"} ({displayOrders.length})
                 </p>
                 {updatedAt && (
                   <button
                     type="button"
-                    onClick={() => run(phone, initialReference)}
+                    onClick={() => run(phone)}
                     disabled={loading}
                     className="text-xs text-orange-600 hover:text-orange-700 font-semibold flex items-center gap-1 disabled:opacity-50"
                   >
@@ -717,7 +739,8 @@ export default function TrackModal({
                     key={o.reference || i}
                     order={o}
                     t={t}
-                    onRefresh={() => run(phone, initialReference)}
+                    onClosed={onClosed}
+                    onRefresh={() => run(phone)}
                   />
                 ))}
               </ul>

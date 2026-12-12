@@ -1,3 +1,4 @@
+import { reportServerError } from "@/lib/server-error";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
@@ -631,7 +632,7 @@ export async function POST(request) {
       }
     }
   } catch (error) {
-    console.error("[orders] POST failed:", error);
+    reportServerError("/api/orders", error);
 
     return fail(
       500,
