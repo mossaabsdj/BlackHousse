@@ -6,6 +6,7 @@ import { canonicalPhone, generateReference } from "@/lib/ordering/security";
 import { syncOrderCreated } from "@/lib/firebase-admin";
 import { getDailyNumber, getDailyNumbers } from "@/lib/ordering/daily-number";
 import { runAfterResponse } from "@/lib/after-response";
+import { parseMonths, monthsWhere } from "@/lib/admin/months";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 20;
@@ -43,6 +44,7 @@ export const GET = admin(async ({ request }) => {
   const q = (sp.get("q") || "").trim().slice(0, 60);
   const from = sp.get("from");
   const to = sp.get("to");
+  const months = parseMonths(sp.get("months"));
   const page = Math.max(1, parseInt(sp.get("page") || "1", 10) || 1);
   const pageSize = Math.min(100, Math.max(5, parseInt(sp.get("pageSize") || String(PAGE_SIZE), 10) || PAGE_SIZE));
 
@@ -77,7 +79,9 @@ export const GET = admin(async ({ request }) => {
   }
 
   // Date range filter
-  if (from || to) {
+  if (months.length) {
+    conditions.push(monthsWhere("createdAt", months));
+  } else if (from || to) {
     const dateFilter = {};
     if (from) dateFilter.gte = new Date(from.includes("T") ? from : `${from}T00:00:00.000Z`);
     if (to) dateFilter.lte = new Date(to.includes("T") ? to : `${to}T23:59:59.999Z`);

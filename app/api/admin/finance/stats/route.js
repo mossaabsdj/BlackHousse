@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { admin, json } from "@/lib/admin/http";
 import { EXPENSE_CATEGORIES } from "@/lib/admin/finance";
+import { parseMonths, monthsWhere, monthStart, monthEnd, inMonths, previousMonths } from "@/lib/admin/months";
 
 export const dynamic = "force-dynamic";
 
@@ -132,13 +133,24 @@ export const GET = admin(async ({ request }) => {
   const customFrom = sp.get("from");
   const customTo = sp.get("to");
 
-  const { start, end, prevStart, prevEnd, label } = getDateRange(period, customFrom, customTo);
+  // ?months=2026-01,2026-03 (custom period): only the chosen months count.
+  const months = period === "custom" ? parseMonths(sp.get("months")) : [];
+  const prevMonths = previousMonths(months);
+
+  let { start, end, prevStart, prevEnd, label } = getDateRange(period, customFrom, customTo);
+  if (months.length) {
+    const now = new Date();
+    start = monthStart(months[0]);
+    end = monthEnd(months[months.length - 1]);
+    if (end > now) end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+    prevStart = monthStart(prevMonths[0]);
+    prevEnd = monthEnd(prevMonths[prevMonths.length - 1]);
+  }
+  const range = (field, from, to, list) => (list.length ? monthsWhere(field, list) : { [field]: { gte: from, lte: to } });
 
   // 1. Fetch current period orders
   const currentOrders = await prisma.order.findMany({
-    where: {
-      createdAt: { gte: start, lte: end },
-    },
+    where: range("createdAt", start, end, months),
     include: {
       items: true,
     },
@@ -147,9 +159,7 @@ export const GET = admin(async ({ request }) => {
 
   // 2. Fetch previous period orders for comparison
   const prevOrders = await prisma.order.findMany({
-    where: {
-      createdAt: { gte: prevStart, lte: prevEnd },
-    },
+    where: range("createdAt", prevStart, prevEnd, prevMonths),
     select: {
       id: true,
       status: true,
@@ -159,17 +169,13 @@ export const GET = admin(async ({ request }) => {
 
   // 3. Fetch current period expenses
   const currentExpenses = await prisma.expense.findMany({
-    where: {
-      date: { gte: start, lte: end },
-    },
+    where: range("date", start, end, months),
     orderBy: { date: "asc" },
   });
 
   // 4. Fetch previous period expenses for comparison
   const prevExpenses = await prisma.expense.findMany({
-    where: {
-      date: { gte: prevStart, lte: prevEnd },
-      },
+    where: range("date", prevStart, prevEnd, prevMonths),
     select: {
       amount: true,
     },
@@ -284,6 +290,10 @@ export const GET = admin(async ({ request }) => {
   // Initialize all days in the range
   const cursor = new Date(start);
   while (cursor <= end) {
+    if (months.length && !inMonths(cursor, months)) {
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      continue;
+    }
     const key = cursor.toISOString().slice(0, 10);
     const dayLabel = cursor.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
     timelineMap.set(key, {
@@ -337,6 +347,7 @@ export const GET = admin(async ({ request }) => {
       end: end.toISOString(),
       prevStart: prevStart.toISOString(),
       prevEnd: prevEnd.toISOString(),
+      months: months.map((i) => monthStart(i).toISOString().slice(0, 7)),
     },
     summary: {
       grossRevenue,

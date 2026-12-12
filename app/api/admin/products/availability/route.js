@@ -1,3 +1,4 @@
+import { productCache } from "@/lib/product-cache";
 import { prisma } from "@/lib/prisma";
 import { admin, json, HttpError } from "@/lib/admin/http";
 import { syncProductChange } from "@/lib/firebase-admin";
@@ -33,6 +34,7 @@ export const POST = admin(async ({ body }) => {
       where: { id: { in: changed.map((p) => p.id) } },
       data: { available },
     });
+    await productCache.invalidate();
   }
 
   // Push the change to the customer menus in real time (small batches).

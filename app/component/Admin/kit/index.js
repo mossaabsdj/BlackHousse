@@ -12,3 +12,4 @@ export { EmptyState, ErrorState, CardsSkeleton } from "./States";
 export { IconButton } from "./IconButton";
 export { notify, AdminToaster } from "./notify";
 export { AdminThemeProvider, useAdminTheme, ADMIN_THEMES } from "./theme";
+export { MonthRangeDialog, MonthRangeChip, useMonthsLabel, currentMonthKey } from "./MonthRangeDialog";

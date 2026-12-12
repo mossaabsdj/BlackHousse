@@ -24,6 +24,9 @@ import {
   ErrorState,
   IconButton,
   notify,
+  MonthRangeDialog,
+  MonthRangeChip,
+  currentMonthKey,
 } from "./kit";
 
 // Expense dates are calendar days stored at UTC midnight: format them in UTC.
@@ -64,12 +67,8 @@ export default function ExpensesPanel() {
   );
 
   const [period, setPeriod] = useState("this_month");
-  const [customFrom, setCustomFrom] = useState(() => {
-    const d = new Date();
-    d.setUTCDate(1);
-    return d.toISOString().slice(0, 10);
-  });
-  const [customTo, setCustomTo] = useState(todayIso);
+  const [customMonths, setCustomMonths] = useState(() => [currentMonthKey()]);
+  const [rangeOpen, setRangeOpen] = useState(false);
 
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
@@ -130,10 +129,10 @@ export default function ExpensesPanel() {
       return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
     }
     if (period === "custom") {
-      return { from: customFrom, to: customTo };
+      return { months: customMonths.join(",") };
     }
     return {};
-  }, [period, customFrom, customTo]);
+  }, [period, customMonths]);
 
   const loadExpenses = useCallback(
     async (silent = false) => {
@@ -145,6 +144,7 @@ export default function ExpensesPanel() {
         if (category) params.set("category", category);
         if (dateParams.from) params.set("from", dateParams.from);
         if (dateParams.to) params.set("to", dateParams.to);
+        if (dateParams.months) params.set("months", dateParams.months);
 
         const data = await api.get(`/api/admin/expenses?${params.toString()}`);
         setExpenses(data.items || []);
@@ -292,6 +292,7 @@ export default function ExpensesPanel() {
             <FilterSelect
               value={period}
               onChange={(v) => {
+                if (v === "custom") return setRangeOpen(true);
                 setPeriod(v || "this_month");
                 setPage(1);
               }}
@@ -300,32 +301,18 @@ export default function ExpensesPanel() {
               options={periodPresets.map((p) => ({ value: p.id, label: p.label }))}
               className="sm:w-48"
             />
-            {period === "custom" && (
-              <div className="flex w-full items-center gap-2 sm:w-auto">
-                <input
-                  type="date"
-                  aria-label={t("Admin.history.from", {}, "Date de début")}
-                  value={customFrom}
-                  max={customTo}
-                  onChange={(e) => {
-                    setCustomFrom(e.target.value);
-                    setPage(1);
-                  }}
-                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
-                />
-                <span className="text-gray-400" aria-hidden="true">→</span>
-                <input
-                  type="date"
-                  aria-label={t("Admin.history.to", {}, "Date de fin")}
-                  value={customTo}
-                  min={customFrom}
-                  onChange={(e) => {
-                    setCustomTo(e.target.value);
-                    setPage(1);
-                  }}
-                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
-                />
-              </div>
+            {period === "custom" && <MonthRangeChip months={customMonths} onClick={() => setRangeOpen(true)} />}
+            {rangeOpen && (
+              <MonthRangeDialog
+                open
+                onOpenChange={setRangeOpen}
+                months={customMonths}
+                onApply={(months) => {
+                  setCustomMonths(months);
+                  setPeriod("custom");
+                  setPage(1);
+                }}
+              />
             )}
             <ResetFiltersButton show={hasFilters || Boolean(search)} onClick={resetFilters} />
             <Button type="button" onClick={openCreate}>

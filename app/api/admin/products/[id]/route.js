@@ -1,3 +1,4 @@
+import { productCache } from "@/lib/product-cache";
 import { prisma } from "@/lib/prisma";
 import { admin, json, parse } from "@/lib/admin/http";
 import { PRODUCT_INCLUDE, assertProductRefs, parseGroupIds, productSpec, toAdminProduct } from "@/lib/admin/catalog";
@@ -21,6 +22,8 @@ export const PATCH = admin(async ({ params, body }) => {
     return tx.product.findUnique({ where: { id: params.id }, include: PRODUCT_INCLUDE });
   });
 
+  await productCache.invalidate(params.id);
+
   // Synchronize product availability change to Firebase in real-time
   runAfterResponse("product-sync", () => syncProductChange(params.id, row));
 
@@ -30,6 +33,8 @@ export const PATCH = admin(async ({ params, body }) => {
 // Past orders keep the product name/price they were made with, so deleting is safe.
 export const DELETE = admin(async ({ params }) => {
   await prisma.product.delete({ where: { id: params.id } });
+
+  await productCache.invalidate(params.id);
 
   // Synchronize product deletion to Firebase in real-time
   runAfterResponse("product-delete-sync", () => syncProductDelete(params.id));

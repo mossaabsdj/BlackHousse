@@ -5,7 +5,7 @@ import { RefreshCw, Calendar, TrendingUp, PackageCheck, Ban, Truck, Store, Eye, 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
 import { api, useList } from "./adminApi";
-import { Badge, inputClass } from "./Ui";
+import { Badge } from "./Ui";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import {
   PageShell,
@@ -23,6 +23,9 @@ import {
   ErrorState,
   IconButton,
   notify,
+  MonthRangeDialog,
+  MonthRangeChip,
+  currentMonthKey,
 } from "./kit";
 
 const STATUS_TONE = {
@@ -54,12 +57,8 @@ export default function OrdersHistoryPanel() {
     ],
     [t]
   );
-  const [customFrom, setCustomFrom] = useState(() => {
-    const d = new Date();
-    d.setUTCDate(1);
-    return d.toISOString().slice(0, 10);
-  });
-  const [customTo, setCustomTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [customMonths, setCustomMonths] = useState(() => [currentMonthKey()]);
+  const [rangeOpen, setRangeOpen] = useState(false);
 
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
@@ -102,16 +101,17 @@ export default function OrdersHistoryPanel() {
       return { from: d.toISOString().slice(0, 10), to: now.toISOString().slice(0, 10) };
     }
     if (period === "custom") {
-      return { from: customFrom, to: customTo };
+      return { months: customMonths.join(",") };
     }
     return {};
-  }, [period, customFrom, customTo]);
+  }, [period, customMonths]);
 
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), scope: "history" });
   if (status) params.set("status", status);
   if (qDebounced) params.set("q", qDebounced);
   if (dateParams.from) params.set("from", dateParams.from);
   if (dateParams.to) params.set("to", dateParams.to);
+  if (dateParams.months) params.set("months", dateParams.months);
 
   const { items, extra, loading, error, reload } = useList(`/api/admin/orders?${params}`);
 
@@ -251,6 +251,7 @@ export default function OrdersHistoryPanel() {
             <FilterSelect
               value={period}
               onChange={(v) => {
+                if (v === "custom") return setRangeOpen(true);
                 setPeriod(v || "all");
                 setPage(1);
               }}
@@ -259,32 +260,18 @@ export default function OrdersHistoryPanel() {
               options={periodPresets.map((p) => ({ value: p.id, label: p.label }))}
               className="sm:w-48"
             />
-            {period === "custom" && (
-              <div className="flex w-full items-center gap-2 sm:w-auto">
-                <input
-                  type="date"
-                  aria-label={t("Admin.history.from", {}, "Date de début")}
-                  value={customFrom}
-                  max={customTo}
-                  onChange={(e) => {
-                    setCustomFrom(e.target.value);
-                    setPage(1);
-                  }}
-                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
-                />
-                <span className="text-gray-400" aria-hidden="true">→</span>
-                <input
-                  type="date"
-                  aria-label={t("Admin.history.to", {}, "Date de fin")}
-                  value={customTo}
-                  min={customFrom}
-                  onChange={(e) => {
-                    setCustomTo(e.target.value);
-                    setPage(1);
-                  }}
-                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
-                />
-              </div>
+            {period === "custom" && <MonthRangeChip months={customMonths} onClick={() => setRangeOpen(true)} />}
+            {rangeOpen && (
+              <MonthRangeDialog
+                open
+                onOpenChange={setRangeOpen}
+                months={customMonths}
+                onApply={(months) => {
+                  setCustomMonths(months);
+                  setPeriod("custom");
+                  setPage(1);
+                }}
+              />
             )}
             <ResetFiltersButton show={hasFilters || Boolean(q)} onClick={resetFilters} />
             <IconButton label={t("Admin.orders.refresh", {}, "Actualiser")} onClick={() => reload()} disabled={loading}>

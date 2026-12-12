@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MoreVertical } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,8 +21,8 @@ import { useI18n } from "@/lib/i18n/I18nContext";
 import { cn } from "@/lib/utils";
 
 /**
- * Row / card actions. Items whose key is in `inline` (edit, delete by default)
- * are small icon buttons with a tooltip; the others go in the "More actions" (⋯) menu.
+ * Row / card actions. All actions (edit, delete included) live in the "⋮" menu;
+ * keys listed in `inline` are shown as icon buttons next to it instead.
  *
  * items: [{
  *   key, label, icon, onSelect, disabled?, hidden?,
@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
  *   options?, value?, onValueChange?   → renders a sub-menu with a radio list
  * }]
  */
-const INLINE_DEFAULT = ["edit", "delete"];
+const INLINE_DEFAULT = [];
 
 export function RowActions({ items, label, title, className, align = "end", inline = INLINE_DEFAULT }) {
   const { t, isRTL } = useI18n();
@@ -91,7 +91,7 @@ export function RowActions({ items, label, title, className, align = "end", inli
           className={cn("size-8 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 data-[state=open]:bg-gray-100")}
           onClick={(e) => e.stopPropagation()}
         >
-          <MoreHorizontal className="size-4" />
+          <MoreVertical className="size-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="min-w-48" onClick={(e) => e.stopPropagation()}>

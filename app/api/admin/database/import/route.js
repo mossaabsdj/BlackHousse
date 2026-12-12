@@ -1,3 +1,4 @@
+import { productCache } from "@/lib/product-cache";
 import { prisma } from "@/lib/prisma";
 import { admin, json, HttpError } from "@/lib/admin/http";
 import { syncDatabaseSequences } from "@/lib/admin/database";
@@ -655,6 +656,7 @@ export const POST = admin(async ({ body, token }) => {
     { timeout: 60000 }
   );
 
+  await productCache.invalidate();
   return json({
     ok: true,
     message:

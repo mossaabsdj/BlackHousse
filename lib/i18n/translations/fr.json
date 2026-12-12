@@ -1161,6 +1161,20 @@
       "filters": "Filtres",
       "reset": "Réinitialiser",
       "statTotal": "Total"
+    },
+    "monthRange": {
+      "title": "Période personnalisée",
+      "subtitle": "Cochez les mois à afficher (vous pouvez en choisir plusieurs).",
+      "prevYear": "Année précédente",
+      "nextYear": "Année suivante",
+      "selectYear": "Toute l'année",
+      "unselectYear": "Retirer l'année",
+      "clear": "Tout désélectionner",
+      "none": "Aucun mois sélectionné",
+      "remove": "Retirer",
+      "count": "{count} mois",
+      "apply": "Appliquer",
+      "change": "Modifier la période"
     }
   },
   "Ticket": {

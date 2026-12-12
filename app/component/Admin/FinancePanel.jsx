@@ -4,11 +4,10 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { TrendingUp, TrendingDown, Wallet, Truck, Store, ArrowUpRight, ArrowDownRight, Receipt, Percent, ArrowRight, RefreshCw, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "./adminApi";
-import { inputClass } from "./Ui";
 import { EXPENSE_CATEGORIES } from "@/lib/admin/finance";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { cn } from "@/lib/utils";
-import { PageShell, PageHeader, StatGrid, StatCard, SegmentedFilter, Surface, SectionTitle, EmptyState, ErrorState, IconButton } from "./kit";
+import { PageShell, PageHeader, StatGrid, StatCard, SegmentedFilter, Surface, SectionTitle, EmptyState, ErrorState, IconButton, MonthRangeDialog, MonthRangeChip, currentMonthKey } from "./kit";
 
 /** "+12% vs période préc." — `goodWhenUp=false` for expenses (a decrease is good). */
 function Trend({ pct, goodWhenUp = true, label }) {
@@ -44,12 +43,8 @@ export default function FinancePanel({ onNavigateToExpenses }) {
   );
 
   const [period, setPeriod] = useState("today");
-  const [customFrom, setCustomFrom] = useState(() => {
-    const d = new Date();
-    d.setUTCDate(1);
-    return d.toISOString().slice(0, 10);
-  });
-  const [customTo, setCustomTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [customMonths, setCustomMonths] = useState(() => [currentMonthKey()]);
+  const [rangeOpen, setRangeOpen] = useState(false);
 
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(true);
@@ -61,7 +56,7 @@ export default function FinancePanel({ onNavigateToExpenses }) {
       setStatsError("");
       try {
         let url = `/api/admin/finance/stats?period=${period}`;
-        if (period === "custom") url += `&from=${customFrom}&to=${customTo}`;
+        if (period === "custom") url += `&months=${customMonths.join(",")}`;
         setStats(await api.get(url));
       } catch (err) {
         setStatsError(err.message || t("common.error", {}, "Erreur lors du chargement des statistiques financières"));
@@ -69,7 +64,7 @@ export default function FinancePanel({ onNavigateToExpenses }) {
         setStatsLoading(false);
       }
     },
-    [period, customFrom, customTo, t]
+    [period, customMonths, t]
   );
 
   useEffect(() => {
@@ -99,27 +94,18 @@ export default function FinancePanel({ onNavigateToExpenses }) {
         description={t("Admin.finance.subtitle", {}, "Recettes encaissées, dépenses et bénéfice net sur la période choisie.")}
         actions={
           <>
-            <SegmentedFilter value={period} onChange={setPeriod} options={periodOptions} label={t("Admin.history.periodsLabel", {}, "Période")} />
-            {period === "custom" && (
-              <div className="flex w-full items-center gap-2 sm:w-auto">
-                <input
-                  type="date"
-                  aria-label={t("Admin.finance.from", {}, "Du")}
-                  value={customFrom}
-                  max={customTo}
-                  onChange={(e) => setCustomFrom(e.target.value)}
-                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
-                />
-                <span className="text-gray-400" aria-hidden="true">→</span>
-                <input
-                  type="date"
-                  aria-label={t("Admin.finance.to", {}, "Au")}
-                  value={customTo}
-                  min={customFrom}
-                  onChange={(e) => setCustomTo(e.target.value)}
-                  className={`${inputClass} h-9 min-w-0 flex-1 py-1.5 shadow-xs sm:w-40 sm:flex-none`}
-                />
-              </div>
+            <SegmentedFilter value={period} onChange={(v) => (v === "custom" ? setRangeOpen(true) : setPeriod(v))} options={periodOptions} label={t("Admin.history.periodsLabel", {}, "Période")} />
+            {period === "custom" && <MonthRangeChip months={customMonths} onClick={() => setRangeOpen(true)} />}
+            {rangeOpen && (
+              <MonthRangeDialog
+                open
+                onOpenChange={setRangeOpen}
+                months={customMonths}
+                onApply={(months) => {
+                  setCustomMonths(months);
+                  setPeriod("custom");
+                }}
+              />
             )}
             <IconButton label={t("Admin.orders.refresh", {}, "Actualiser")} onClick={() => loadStats()} disabled={statsLoading}>
               <RefreshCw className={statsLoading ? "animate-spin" : ""} />

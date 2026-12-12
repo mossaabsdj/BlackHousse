@@ -1161,6 +1161,20 @@
       "filters": "Filters",
       "reset": "Reset",
       "statTotal": "Total"
+    },
+    "monthRange": {
+      "title": "Custom period",
+      "subtitle": "Tick the months to show (you can choose several).",
+      "prevYear": "Previous year",
+      "nextYear": "Next year",
+      "selectYear": "Whole year",
+      "unselectYear": "Remove year",
+      "clear": "Clear all",
+      "none": "No month selected",
+      "remove": "Remove",
+      "count": "{count} months",
+      "apply": "Apply",
+      "change": "Change period"
     }
   },
   "Ticket": {

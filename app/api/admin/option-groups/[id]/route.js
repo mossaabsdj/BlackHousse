@@ -1,3 +1,4 @@
+import { productCache } from "@/lib/product-cache";
 import { prisma } from "@/lib/prisma";
 import { admin, json } from "@/lib/admin/http";
 import { GROUP_INCLUDE, parseGroupBody, toAdminGroup } from "@/lib/admin/catalog";
@@ -23,11 +24,13 @@ export const PUT = admin(async ({ params, body }) => {
     await tx.option.deleteMany({ where: { groupId: params.id, id: { notIn: keep } } });
     return tx.optionGroup.findUnique({ where: { id: params.id }, include: GROUP_INCLUDE });
   });
+  await productCache.invalidate();
   return json({ item: toAdminGroup(row) });
 });
 
 // Options are deleted with the group and unlinked from products. Past orders keep their own copy of the names.
 export const DELETE = admin(async ({ params }) => {
   await prisma.optionGroup.delete({ where: { id: params.id } });
+  await productCache.invalidate();
   return json({ ok: true });
 });
