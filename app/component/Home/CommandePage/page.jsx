@@ -30,7 +30,7 @@ export default function OrderingPage() {
   const [productModal, setProductModal] = useState(null); // { product, line? }
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [trackOpen, setTrackOpen] = useState(null); // { phone, reference }
+  const [trackOpen, setTrackOpen] = useState(null); // { phone, autoSearch, reference }
   const [headerSlot, setHeaderSlot] = useState(null); // emplacement des boutons dans le header (mobile)
   const abortRef = useRef(null);
 
@@ -144,7 +144,7 @@ export default function OrderingPage() {
     cart.clear(); // only now, after the order really exists
     myOrders.save(order, who);
   };
-  const openTrack = () => setTrackOpen({ phone: myOrders.customer.phone });
+  const openTrack = () => setTrackOpen({ phone: myOrders.customer.phone, autoSearch: false });
 
   // Handle direct navigation from push notifications (/Commande?track=BH-...)
   useEffect(() => {
@@ -155,6 +155,7 @@ export default function OrderingPage() {
       setTrackOpen({
         phone: myOrders.customer.phone || "",
         reference: trackRef,
+        autoSearch: Boolean(myOrders.customer.phone),
       });
     }
   }, [myOrders.customer.phone]);
@@ -499,10 +500,9 @@ useEffect(() => {
             onCatalogStale={() => loadCatalog({ silent: true })}
             onPlaced={onPlaced}
             onTrack={(order, phone) => {
-              // Success: prioritize this order in the tracking view (also kept in the URL,
-              // so a reload or a push notification lands on the same order).
+              // Show all orders for this phone after checkout. Keep the reference for deep links.
               setCheckoutOpen(false);
-              setTrackOpen({ phone, reference: order?.reference });
+              setTrackOpen({ phone, autoSearch: true });
               try {
                 if (order?.reference) {
                   const url = new URL(window.location.href);
@@ -515,7 +515,7 @@ useEffect(() => {
         )}
         {trackOpen && (
           <TrackModal
-            key={trackOpen.phone || "track"}
+            key="track"
             t={t}
             initialPhone={trackOpen.phone}
             initialReference={trackOpen.reference}

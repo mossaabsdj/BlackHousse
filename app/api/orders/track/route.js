@@ -9,7 +9,7 @@ import { getDailyNumbers } from "@/lib/ordering/daily-number";
 export const dynamic = "force-dynamic";
 
 const WINDOW_MS = 10 * 60 * 1000;
-// Keep the six-hour window for legacy lookups and personal details.
+// Order tracking is limited to orders created within the last 6 hours
 const TRACK_WINDOW_HOURS = 6;
 
 const fail = (status, code, message, extra = {}) =>
@@ -46,31 +46,22 @@ export async function POST(request) {
 
   const since = new Date(Date.now() - TRACK_WINDOW_HOURS * 60 * 60 * 1000);
 
-  const activeOnly = body?.activeOnly === true;
   const orders = await prisma.order.findMany({
     where: {
-      ...(activeOnly
-        ? { status: { notIn: ["COMPLETED", "CANCELLED"] } }
-        : { createdAt: { gte: since }, status: { notIn: ["COMPLETED"] } }),
+      createdAt: { gte: since },
+      status: { notIn: ["COMPLETED"] },
       customerPhone: phone,
       ...(reference ? { reference } : {}),
     },
     include: ORDER_INCLUDE,
     orderBy: { createdAt: "desc" },
-    ...(activeOnly ? {} : { take: 10 }),
+    take: 10,
   });
 
   const numbers = await getDailyNumbers(prisma, orders).catch(() => new Map());
 
   return NextResponse.json(
-    {
-      orders: orders.map((o) => {
-        const tracked = serializeTracking({ ...o, dailyNumber: numbers.get(o.id) ?? null });
-        if (o.createdAt >= since) return tracked;
-        // Older active orders remain trackable without extending access to personal details.
-        return { ...tracked, customerName: "", delivery: null, notes: null };
-      }),
-    },
+    { orders: orders.map((o) => serializeTracking({ ...o, dailyNumber: numbers.get(o.id) ?? null })) },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
